@@ -1,6 +1,9 @@
 <!DOCTYPE html>
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>タコマナロウズ橋シミュレータ</title>
+<title>タコマ橋 崩壊シミュレーション｜タコマナロウズ橋を3Dで再現</title>
+<meta name="description" content="1940年に崩壊したタコマ橋（タコマナロウズ橋）の3Dシミュレーション。風速を変えて、上下の波からねじれ、落橋までをブラウザで再現できます。カルマン渦や応力の表示、フラッターの解説つき。無料・登録不要。">
+<meta property="og:type" content="website"><meta property="og:title" content="タコマ橋 崩壊シミュレーション｜タコマナロウズ橋を3Dで再現"><meta property="og:description" content="1940年に崩壊したタコマ橋（タコマナロウズ橋）の3Dシミュレーション。風速を変えて、上下の波からねじれ、落橋までをブラウザで再現できます。カルマン渦や応力の表示、フラッターの解説つき。無料・登録不要。"><meta property="og:locale" content="ja_JP">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebApplication", "name": "タコマ橋 崩壊シミュレーション", "alternateName": "タコマナロウズ橋シミュレータ", "description": "1940年に崩壊したタコマ橋（タコマナロウズ橋）の3Dシミュレーション。風速を変えて、上下の波からねじれ、落橋までをブラウザで再現できます。カルマン渦や応力の表示、フラッターの解説つき。無料・登録不要。", "applicationCategory": "EducationalApplication", "operatingSystem": "Web", "inLanguage": "ja", "isAccessibleForFree": true}</script>
 <meta name="claude:search" content="1940年に崩壊したタコマナロウズ橋（Galloping Gertie）の3D物理シミュレータ。風速、ケーブルバンド、桁の形式を変えて、上下の波からねじれフラッター、破断、落橋までを再現する。風下に流れるカルマン渦の3D表示、風や着水の合成音、有限要素法風の応力カラー表示、周回するヘリコプターと橋の下を通る石油タンカー、それぞれの目線カメラ、視点切替、ねじれ角と桁変形のグラフ、断面と風の図、原因の解説つき。濃い緑の海峡を背景にした日本語のページ。bridge collapse, aeroelastic flutter simulator.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700;900&family=Barlow+Semi+Condensed:wght@500;600&display=swap">
 <style>
@@ -34,7 +37,7 @@ h1{font-size:clamp(20px,3vw,32px);line-height:1.25;font-weight:900}
 #vl{flex:1 0 100%;font-size:14px;line-height:1.5;background:#0d2321d0;border-radius:4px;padding:6px 12px;max-width:max-content}#vl[hidden],#sl[hidden]{display:none}#sl{background:#0d2321e0;border-radius:4px;padding:8px 12px;width:min(340px,100%);font-size:13px;line-height:1.4}#sl .bar{height:12px;margin:5px 0 3px;background:linear-gradient(90deg,#1c3fd0,#19b5e6 25%,#35c759 50%,#ffe135 72%,#e8231c 95%)}#sl .tk{display:flex;justify-content:space-between}#sl b{color:#fff}#vl i{font-style:normal;font-weight:700}
 </style>
 <div id="stage"><p id="err">3D表示を読み込んでいます</p><canvas id="gl" aria-label="タコマナロウズ橋の3Dモデル。ドラッグで視点を回転"></canvas>
-<div class="top"><h1>タコマナロウズ橋 崩壊シミュレータ</h1></div>
+<div class="top"><h1>タコマ橋 崩壊シミュレーション</h1></div>
 <div id="views" role="group" aria-label="視点"></div>
 <div class="cap"><span id="live" hidden></span><div id="clock" class="n">9:30</div><p id="msg" aria-live="polite"></p><div id="stat" class="n"></div></div></div>
 
@@ -83,6 +86,7 @@ figure canvas{width:100%;display:block;background:var(--deep);border-radius:4px}
 @media(max-width:700px){.st,.tr{grid-template-columns:minmax(0,1fr)}#model dl{grid-template-columns:repeat(2,minmax(0,1fr))}.st svg{max-width:340px}}
 </style>
 <section class="band" id="why"><h2>壊したのは共振ではなく、橋が自分で揺れを育てる「フラッター」</h2>
+<p class="big" style="margin-top:20px">タコマ橋（タコマナロウズ橋）は、アメリカ・ワシントン州に1940年7月1日に開通し、同じ年の11月7日に強風で崩壊した吊り橋です。このページでは、その崩壊をブラウザ上のシミュレーションで再現しています。</p>
 <div class="st">
 <div><svg viewBox="0 0 300 110" fill="none" stroke="#1b2c24" stroke-width="3"><path d="M10 60q17.5-34 35 0t35 0 35 0 35 0 35 0 35 0 35 0 35 0"/><path d="M10 95h280" stroke-width="1.5" stroke-dasharray="4 5"/></svg><h3>上下の波</h3><p>板のような桁の後ろに渦ができ、渦の周期に近い形だけが揺れます。この交互に並ぶ渦がカルマン渦です。橋は開通時からこの波で知られていましたが、揺れ幅は頭打ちになります。</p></div>
 <div><svg viewBox="0 0 300 110" fill="none" stroke="#1b2c24" stroke-width="3"><path d="M10 30q140 50 280 0M10 84h280"/><path d="M150 55v29" stroke="#c23a14" stroke-width="5"/><path d="M60 43v41M105 51v33M195 51v33M240 43v41" stroke-width="1.5"/><path d="M162 66h34m-9-7 9 7-9 7" stroke="#c23a14"/></svg><h3>金具の滑り</h3><p>中央で主索を押さえていたケーブルバンドが滑り、主索が前後に動けるようになります。すると東西の半分が逆向きにねじれる、ゆっくりした揺れ方が可能になります。</p></div>
