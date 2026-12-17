@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>タコマナロウズ橋シミュレータ</title>
+<meta name="claude:search" content="1940年に崩壊したタコマナロウズ橋（Galloping Gertie）の3D物理シミュレータ。風速、ケーブルバンド、桁の形式を変えて、上下の波からねじれフラッター、破断、落橋までを再現する。風下に流れるカルマン渦の3D表示、風や着水の合成音、有限要素法風の応力カラー表示、周回するヘリコプターと橋の下を通る石油タンカー、それぞれの目線カメラ、視点切替、ねじれ角と桁変形のグラフ、断面と風の図、原因の解説つき。濃い緑の海峡を背景にした日本語のページ。bridge collapse, aeroelastic flutter simulator.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700;900&family=Barlow+Semi+Condensed:wght@500;600&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#14302d;--deep:#0d2321;--line:#3d5f59;--ink:#f1f4ea;--mute:#b4c7bd;--hot:#ff6b45;--hemp:#e6d3a0}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.75 "Zen Kaku Gothic New","Hiragino Sans","Noto Sans JP",sans-serif;overflow-x:clip}
+h1,h2,h3,p{margin:0}h2{font-size:clamp(26px,3.4vw,38px);line-height:1.3;font-weight:900;text-wrap:balance;word-break:auto-phrase}h3{font-size:18px;line-height:1.5}
+.n{font-family:"Barlow Semi Condensed","Zen Kaku Gothic New",sans-serif;font-variant-numeric:tabular-nums;font-weight:600}
+.band{padding:clamp(32px,5vw,64px) max(16px,calc((100% - 1200px)/2))}@media(max-width:1264px){.band{padding-inline:clamp(16px,4vw,32px)}}
+a{color:var(--hemp)}button,input{font:inherit;color:inherit}
+button{min-height:44px;padding:6px 16px;border:1px solid var(--line);border-radius:4px;background:#1d413c;cursor:pointer;font-weight:500}
+button:hover{background:#285049}button[aria-pressed=true]{background:var(--ink);color:#14302d;border-color:var(--ink)}
+button:disabled{opacity:.45;cursor:default}:focus-visible{outline:3px solid var(--hemp);outline-offset:2px}
+.go{background:var(--hot);border-color:var(--hot);color:#2a0d04;font-weight:700}.go:hover{background:#ff8666}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+#stage{position:relative;height:clamp(400px,66vh,720px);background:#9fb0a8;overflow:hidden}
+#gl{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:pan-y;cursor:grab}#gl:active{cursor:grabbing}
+.top{position:absolute;inset:0 0 auto;padding:16px clamp(16px,4vw,32px) 44px;background:linear-gradient(#0d2321d9,#0d232100);pointer-events:none}
+h1{font-size:clamp(20px,3vw,32px);line-height:1.25;font-weight:900}
+#views{position:absolute;left:clamp(16px,4vw,32px);right:16px;top:clamp(50px,7vw,68px);display:flex;flex-wrap:wrap;gap:6px;align-items:flex-start}
+@media(max-width:560px){#views button{padding:4px 9px}#zoom button{width:40px!important;padding:0!important}#sl{width:250px;padding:5px 10px}#vl:has(+#sl:not([hidden])){display:none}}
+#views button{background:#0d2321d0;font-size:14px;padding:4px 12px}#views button[aria-pressed=true]{background:var(--ink)}
+#zoom{display:flex;gap:6px}#live{flex:none;align-self:center;font-size:14px;font-weight:700;background:#c8321a;color:#fff;border-radius:4px;padding:2px 10px}#live[hidden]{display:none}#zoom button{width:44px;padding:0;font-size:20px}
+.cap{position:absolute;inset:auto 0 0;padding:56px clamp(16px,4vw,32px) 14px;background:linear-gradient(#0d232100,#0d2321e6 55%);display:flex;gap:6px 20px;align-items:end;flex-wrap:wrap;pointer-events:none}
+#clock{font-size:clamp(38px,6vw,64px);line-height:1}#msg{flex:1 1 260px;font-size:clamp(15px,1.8vw,18px);line-height:1.5;font-weight:500;text-wrap:pretty}
+#stat{font-size:15px;color:var(--ink);text-align:right;line-height:1.4}#stat b{font-size:28px;font-weight:600;color:var(--hot)}
+#err{position:absolute;inset:40% 16px auto;text-align:center;color:#14302d;font-weight:700}
+#fx{display:flex;gap:6px;flex-wrap:wrap}#fx button{background:#0d2321d0;font-size:14px;padding:4px 12px}#fx button[aria-pressed=true]{background:var(--hemp);color:#1b2c24;border-color:var(--hemp)}
+#vl{flex:1 0 100%;font-size:14px;line-height:1.5;background:#0d2321d0;border-radius:4px;padding:6px 12px;max-width:max-content}#vl[hidden],#sl[hidden]{display:none}#sl{background:#0d2321e0;border-radius:4px;padding:8px 12px;width:min(340px,100%);font-size:13px;line-height:1.4}#sl .bar{height:12px;margin:5px 0 3px;background:linear-gradient(90deg,#1c3fd0,#19b5e6 25%,#35c759 50%,#ffe135 72%,#e8231c 95%)}#sl .tk{display:flex;justify-content:space-between}#sl b{color:#fff}#vl i{font-style:normal;font-weight:700}
+</style>
+<div id="stage"><p id="err">3D表示を読み込んでいます</p><canvas id="gl" aria-label="タコマナロウズ橋の3Dモデル。ドラッグで視点を回転"></canvas>
+<div class="top"><h1>タコマナロウズ橋 崩壊シミュレータ</h1></div>
+<div id="views" role="group" aria-label="視点"></div>
+<div class="cap"><span id="live" hidden></span><div id="clock" class="n">9:30</div><p id="msg" aria-live="polite"></p><div id="stat" class="n"></div></div></div>
+
+<style>
+#ctl{background:var(--deep);padding-block:18px 24px;display:grid;gap:16px 36px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.full{grid-column:1/-1}
+.f label,.f .lab{display:flex;justify-content:space-between;gap:12px;font-weight:500}.f output{font-size:18px}
+input[type=range]{width:100%;height:44px;margin:0;accent-color:var(--hot);display:block}.f small{display:block;color:var(--mute);font-size:14px;line-height:1.55}
+.f .row{margin:6px 0}.f .row button{flex:1 1 auto}
+@media(max-width:560px){#ctl{grid-template-columns:minmax(0,1fr)}#ctl .go{flex:1 1 100%}}
+</style>
+<section class="band" id="ctl" aria-label="操作">
+<div class="row full"><button class="go" id="replay">1940年11月7日を再現</button><button id="pause">一時停止</button><button id="reset">橋を元に戻す</button>
+<span class="row" id="speeds" role="group" aria-label="再生速度" style="margin-left:auto"></span></div>
+<div class="f"><label for="wind">風速 <output id="windO" class="n" for="wind"></output></label><input type="range" id="wind" min="0" max="80" value="42"><small>橋に真横から当たる風。崩壊当日の実測は42mphでした。</small></div>
+<div class="f"><label for="mag">揺れの見た目の倍率 <output id="magO" class="n" for="mag"></output></label><input type="range" id="mag" min="1" max="4" step="0.5" value="1"><small>1倍が実寸です。初めの上下の波は小さいので、上げると見やすくなります。</small></div>
+<div class="f"><div class="lab">中央のケーブルバンド</div><div class="row" id="bands" role="group" aria-label="中央のケーブルバンド"></div><small>主索と桁を中央で固定する金具。滑ると東西が逆向きにねじれる動きを止められません。</small></div>
+<div class="f"><div class="lab">桁の形</div><div class="row" id="decks" role="group" aria-label="桁の形"></div><small>切り替えると橋は元に戻ります。トラスは剛性と風通しを上げた比較用の桁です。</small></div>
+<div class="f"><label for="vol">音量 <output id="volO" class="n" for="vol"></output></label><input type="range" id="vol" min="0" max="100" step="5" value="70"><small>画面の「音を出す」で鳴ります。風、吊材のうなり、鋼のきしみ、破断、着水の音です。</small></div>
+<div class="f"><div class="lab">カルマン渦</div><div class="row" id="vtx" role="group" aria-label="カルマン渦"></div><small>桁の上下の縁から交互にはがれ、風下へ流れる渦の列。大きさは見やすいように少し強調しています。</small></div>
+<div class="f"><div class="lab">応力の表示</div><div class="row" id="str" role="group" aria-label="応力の表示"></div><small>有限要素法の結果図のように、桁・吊材・主索にかかる力を色で示します。「最大」は直近の山を残します。</small></div>
+<div class="f"><div class="lab">ヘリコプター</div><div class="row" id="hel" role="group" aria-label="ヘリコプター"></div><small>およそ1分半ごとに橋を周回します。当日の史実にはない演出です。「ヘリ目線」では橋の中央を中継し続けます。</small></div>
+<div class="f full"><div class="lab">石油タンカー</div><div class="row" id="shp" role="group" aria-label="石油タンカー"></div><small>1940年代型の全長約160mの船が、中央径間の下を南から北へ通ります。これも史実にはない演出で、速度は実際より速めています。</small></div>
+</section>
+
+<style>
+#mon{display:grid;gap:28px 36px;grid-template-columns:repeat(2,minmax(0,1fr))}#mon h2{grid-column:1/-1}
+figure{margin:0}figcaption{font-weight:700;line-height:1.5;margin-bottom:8px}figcaption small{display:block;font-weight:400;font-size:14px;color:var(--mute)}
+figure canvas{width:100%;display:block;background:var(--deep);border-radius:4px}.w{grid-column:1/-1}
+@media(max-width:640px){#mon{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="band" id="mon"><h2>いま橋に起きていること</h2>
+<figure class="w"><figcaption>橋全体の変形<small>南北の桁端の高さ（縦を強調）。2本の線が開くほどねじれています</small></figcaption><canvas id="c1" style="height:190px"></canvas></figure>
+<figure><figcaption>断面と風<small>東側の1/4点。風は左（南）から右へ</small></figcaption><canvas id="c2" style="height:240px"></canvas></figure>
+<figure><figcaption>揺れの記録<small>同じ地点の直近60秒</small></figcaption><canvas id="c3" style="height:240px"></canvas></figure></section>
+
+<style>
+#why{background:var(--hemp);color:#1b2c24}
+.st{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px 36px;margin-top:28px}.st p{margin-top:6px}.st svg{width:100%;height:auto;display:block;margin-bottom:12px}
+.big{margin-top:32px;font-size:17px;max-width:44em}
+#hist ol{list-style:none;padding:0;margin:24px 0 0}#hist li{display:grid;grid-template-columns:5.2em minmax(0,1fr);gap:4px 20px;padding:14px 0;border-top:1px solid var(--line);align-items:baseline}
+#hist li b{font-size:26px;line-height:1.1}#hist li.on b{color:var(--hot)}
+#try{background:var(--deep)}.tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px 36px;margin-top:24px}.tr button{margin-top:10px}
+#model dl{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:20px 28px;margin:24px 0}dt{color:var(--mute);font-size:14px}dd{margin:0;font-size:26px;line-height:1.25}
+#model ul{padding-left:1.2em;margin:12px 0 0;max-width:50em}#model li{margin:6px 0}.src{margin-top:24px;font-size:14px;color:var(--mute)}
+@media(max-width:700px){.st,.tr{grid-template-columns:minmax(0,1fr)}#model dl{grid-template-columns:repeat(2,minmax(0,1fr))}.st svg{max-width:340px}}
+</style>
+<section class="band" id="why"><h2>壊したのは共振ではなく、橋が自分で揺れを育てる「フラッター」</h2>
+<div class="st">
+<div><svg viewBox="0 0 300 110" fill="none" stroke="#1b2c24" stroke-width="3"><path d="M10 60q17.5-34 35 0t35 0 35 0 35 0 35 0 35 0 35 0 35 0"/><path d="M10 95h280" stroke-width="1.5" stroke-dasharray="4 5"/></svg><h3>上下の波</h3><p>板のような桁の後ろに渦ができ、渦の周期に近い形だけが揺れます。この交互に並ぶ渦がカルマン渦です。橋は開通時からこの波で知られていましたが、揺れ幅は頭打ちになります。</p></div>
+<div><svg viewBox="0 0 300 110" fill="none" stroke="#1b2c24" stroke-width="3"><path d="M10 30q140 50 280 0M10 84h280"/><path d="M150 55v29" stroke="#c23a14" stroke-width="5"/><path d="M60 43v41M105 51v33M195 51v33M240 43v41" stroke-width="1.5"/><path d="M162 66h34m-9-7 9 7-9 7" stroke="#c23a14"/></svg><h3>金具の滑り</h3><p>中央で主索を押さえていたケーブルバンドが滑り、主索が前後に動けるようになります。すると東西の半分が逆向きにねじれる、ゆっくりした揺れ方が可能になります。</p></div>
+<div><svg viewBox="0 0 300 110" fill="none" stroke="#1b2c24" stroke-width="3"><path d="M10 55C40 45 55 68 80 50S120 78 150 38 190 92 220 20 260 108 290 4" stroke="#c23a14"/><path d="M10 55h280" stroke-width="1.5" stroke-dasharray="4 5"/></svg><h3>育つねじれ</h3><p>桁がねじれると風の流れが変わり、その力がさらにねじれを押します。減衰が実質マイナスになり、風が一定でも振幅が増え続けます。</p></div></div>
+<p class="big">42mphの風が作る渦は計算上およそ1Hz、実際のねじれは約0.2Hz。周期が合っていないので、渦との単純な共振では説明できません。</p></section>
+
+<section class="band" id="hist"><h2>1940年11月7日の経過</h2><ol>
+<li data-s="0"><b class="n">9:30頃</b><span>東端で風速42mph（約19m/s）を計測。桁は8〜9個の節をもつ上下の波で、毎分36〜38回揺れていた。</span></li>
+<li data-s="1"><b class="n">10:03</b><span>横方向のねじれが始まる。中央の節を境に東西が逆に傾き、揺れは毎分14回ほどに落ちた。</span></li>
+<li data-s="2"><b class="n">10:07</b><span>傾きは最大45度、路面の左右の高低差は最大28フィート（約8.5m）に達する。</span></li>
+<li data-s="3"><b class="n">11:02</b><span>中央径間の東側で約180m（600フィート）の桁が外れ、約60m下の海へ落ちる。</span></li>
+<li data-s="5"><b class="n">11:10</b><span>崩壊が終わる。支えを失った側径間は大きくたわんだ。</span></li></ol></section>
+
+<section class="band" id="try"><h2>条件を変えて確かめる</h2><div class="tr">
+<div><h3>バンドが滑らなかったら？</h3><p>同じ42mphでもバンドが効いていれば、上下に波打つだけでねじれは育ちません。</p><button data-t="band">この条件で試す</button></div>
+<div><h3>風がもう少し弱かったら？</h3><p>バンドが滑ったまま30mphに下げると、ねじれは始まっても自然に消えます。</p><button data-t="weak">この条件で試す</button></div>
+<div><h3>桁が頑丈なトラスだったら？</h3><p>ねじれにくく風も抜ける桁なら、42mphでバンドが滑ってもほとんど動きません。</p><button data-t="truss">この条件で試す</button></div>
+<div><h3>もっと強い風だったら？</h3><p>60mphではバンドが効いていても別の形のねじれが育ち、橋は落ちます。</p><button data-t="gale">この条件で試す</button></div></div></section>
+
+<section class="band" id="model"><h2>計算のしくみと限界</h2>
+<dl><div><dt>中央径間</dt><dd class="n">853 m</dd></div><div><dt>側径間</dt><dd class="n">335 m × 2</dd></div><div><dt>桁の幅</dt><dd class="n">11.9 m</dd></div><div><dt>桁の高さ</dt><dd class="n">2.4 m</dd></div></dl>
+<ul><li>橋を吊材の間隔（約15m）で100区間に分け、上下の動きとねじれを毎秒240回計算しています。主索の張力と伸び、桁の曲げとねじりの硬さ、重さを含みます。</li>
+<li>波の節の数、振動数、45度前後のねじれ、バンドの効果は、決まった動画ではなく計算の結果です。</li>
+<li>風の力は、渦と負の減衰を表す簡略式です。係数は当日の記録に合わせて調整しており、桁の重さやねじり剛性には概算値を使っています。</li>
+<li>破断は、約20度を超えるねじれの累積で損傷が進む仮の規則です。東側を弱めに設定し、最初に600フィート分が落ちるようにしています。1時間以上の経過は数分に縮めました。</li>
+<li>教育用の近似なので、設計や安全性の判断には使えません。</li></ul>
+<ul><li>3Dのカルマン渦は流体計算ではなく、放出の周期と間隔を式（ストローハル数0.11）から求めて描いたものです。赤い大きな渦は、桁のねじれに合わせてはがれる流れを模式的に示します。</li>
+<li>応力の色は、桁を縦長の梁要素として解いた曲げとせん断、床桁の曲げ、吊材と主索の張力から求めています。板を細かく分けた本格的な有限要素解析ではなく、接合部などの局所的な応力集中は出ません。</li>
+<li>音は当日の録音ではなく合成音です。吊材のうなりの高さは、風速と吊材の太さから計算しています。</li></ul>
+<p class="src">史実の出典：<a href="https://wsdot.wa.gov/TNBhistory/collapse.htm">ワシントン州交通局 Tacoma Narrows Bridge history</a>、<a href="https://www.structuremag.org/?p=13425">STRUCTURE magazine</a>、<a href="https://doi.org/10.1017/jfm.2022.748">Song ほか (2022) J. Fluid Mech.</a></p></section>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
+<script>
+// 単位: ft, slug, lb, s。h=上下変位, t=ねじれ角(rad)。節点は吊材間隔の50ftごと
+function Sim(o={}){
+  const N=101,DX=50,TW=22,TE=78,MID=50,G=32.2,B=19.5,DT=1/240;
+  const WC=1300,WD=4400,W0=(WC+WD)/2,H0=W0*2800*2800/(8*232),CV=W0/H0,EA=5.5e9,LH=2700;
+  const h=new Float64Array(N),v=new Float64Array(N),t=new Float64Array(N),q=new Float64Array(N);
+  const Mh=new Float64Array(N),Mt=new Float64Array(N),lp=new Float64Array(N);
+  const on=new Uint8Array(N-1),dm=new Float64Array(N-1),st=new Float64Array(N-1),cut=new Uint8Array(N);
+  const NM=14,sn=[],fr=[];
+  for(let n=1;n<=NM;n++){const a=new Float64Array(57);for(let i=0;i<=56;i++)a[i]=Math.sin(Math.PI*n*i/56);sn.push(a)}
+  const s={N,DX,TW,TE,h,v,t,q,on,dm,cut,time:0,U:42*1.4667,band:true,truss:false,canBreak:true,broke:0,tBreak:0,drops:[],Mh,Mt,ah:new Float64Array(N),aq:new Float64Array(N),EI:1,GJ:1,H0,T:[H0,H0,H0,H0],dH:[0,0,0,0]};
+  let seed=7,queue=[];const rnd=()=>{seed=seed+0x6D2B79F5|0;let x=Math.imul(seed^seed>>>15,1|seed);x=x+Math.imul(x^x>>>7,61|x)^x;return((x^x>>>14)>>>0)/4294967296};
+  s.reset=k=>{seed=k||7;queue=[];s.drops=[];s.time=0;s.broke=0;s.tBreak=0;s.band=true;
+    h.fill(0);v.fill(0);t.fill(0);q.fill(0);on.fill(1);dm.fill(0);lp.fill(0);cut.fill(0);
+    for(let p=0;p<N-1;p++)st[p]=(p>=59&&p<=70?1:1.5)*(.85+.4*rnd());
+    for(let i=1;i<N-1;i++)if(i!=TW&&i!=TE){v[i]=(rnd()-.5)*.6;q[i]=(rnd()-.5)*.004}};
+  s.slip=()=>{if(!s.band)return;s.band=false;for(let i=TW;i<=TE;i++)q[i]+=.05*sn[1][i-TW]};
+  s.step=()=>{
+    const EI=s.truss?5.4e11:2.7e10,GJ=s.truss?6.8e10:3.4e9,EW=EI*B*B,U=s.U,r=U/61.6;
+    const g0=1*r*r*(s.truss?.3:1),nu=g0/Math.max(.01,(1.42*r)**2); // 振動数が高いほど効く減衰 → 換算風速のしきい値になる
+    // 主索の伸び → 張力変化。バンドが効いていると左右の索の逆向きの前後移動が止まる
+    const I=[0,0,0,0];
+    for(let i=0;i<N-1;i++){const e=i<MID?0:1;for(let c=0;c<2;c++){const sg=c?-B:B,a=h[i]+sg*t[i],b=h[i+1]+sg*t[i+1];
+      I[c*2+e]+=-CV*(a+b)/2*DX+(b-a)*(b-a)/(2*DX)}}
+    const k=EA/LH;let u0=(I[0]-I[1])/2,u1=(I[2]-I[3])/2;if(s.band)u0=u1=(u0+u1)/2;
+    const T=[H0+k*(I[0]-u0),H0+k*(I[1]+u0),H0+k*(I[2]-u1),H0+k*(I[3]+u1)];for(let i=0;i<4;i++)T[i]=Math.max(.03*H0,T[i]);s.T=T;s.EI=EI;s.GJ=GJ;
+    for(let i=1;i<N-1;i++){const ok=on[i-1]&&on[i]&&i!=TW&&i!=TE;
+      Mh[i]=ok?EI*(h[i-1]-2*h[i]+h[i+1])/2500:0;Mt[i]=ok?EW*(t[i-1]-2*t[i]+t[i+1])/2500:0}
+    // 渦励振: 渦の放出周波数に近い次数だけが風から力をもらう
+    let big=0;for(let i=TW;i<=TE;i++)big=Math.max(big,Math.abs(t[i]));s.big=big;
+    const gv=s.broke?0:.3*Math.min(1,r*2)*(s.truss?.12:1)/(1+(big/.1)**2),fs=.61*r,A=new Float64Array(NM);
+    if(gv>.001)for(let n=0;n<NM;n++){let a=0;const z=sn[n];for(let j=1;j<56;j++)a+=v[TW+j]*z[j];
+      const kk=Math.PI*(n+1)/2800,f=Math.sqrt((2*H0*kk*kk+EI*kk**4)/177)/6.2832;A[n]=a/28*gv*Math.exp(-(((f-fs)/.05)**2))}
+    const A0=.9+1.1*Math.min(1.5,r),wv=6.2832*fs+.01;
+    for(let i=1;i<N-1;i++){if(i==TW||i==TE)continue;
+      const d=(on[i-1]+on[i])/2,main=i>TW&&i<TE,e=i<MID?0:1,w=(WC+WD*d)/2,m=2*w/G,J=(WC*B*B+WD*d*180)/G;
+      const lh=(h[i-1]-2*h[i]+h[i+1])/2500,lt=(t[i-1]-2*t[i]+t[i+1])/2500,ta=T[e],tb=T[2+e];
+      const f1=ta*(CV+lh+B*lt)-w,f2=tb*(CV+lh-B*lt)-w;
+      let F=f1+f2-(Mh[i-1]-2*Mh[i]+Mh[i+1])/2500,Q=B*(f1-f2)-(Mt[i-1]-2*Mt[i]+Mt[i+1])/2500;
+      Q+=GJ*((on[i]?t[i+1]-t[i]:0)-(on[i-1]?t[i]-t[i-1]:0))/2500;
+      let ah=F/m,at=Q/J;const el=at;lp[i]+=(el-lp[i])*DT/.15;const x=t[i]*t[i],ga=g0*d*(main?1:.2);
+      at+=ga*q[i]*(1-1.5*x-1.6*x*x)+nu*d*(main?1:.2)*(el-lp[i])/.15-(main?.012:.12)*q[i]-(main||s.tBreak?0:30*t[i]);
+      if(main&&gv>.001){let a=0;for(let n=0;n<NM;n++)a+=A[n]*sn[n][i-TW];ah+=a-gv*(h[i]*h[i]+(v[i]/wv)**2)/(A0*A0)*.8*v[i]}
+      ah-=((main?.02:.15)+(1-d)*.25+(s.broke>11?.25:0))*v[i];at-=(1-d)*.3*q[i];
+      v[i]+=ah*DT;q[i]+=at*DT;s.ah[i]=ah;s.aq[i]=at}
+    for(let i=0;i<N;i++){h[i]+=v[i]*DT;t[i]+=q[i]*DT}
+    s.time+=DT;if(s.canBreak)hurt()};
+  const drop=p=>{if(!on[p])return;on[p]=0;s.broke++;s.drops.push({p,y:[h[p],h[p+1]],v:[v[p],v[p+1]],t:[t[p],t[p+1]],q:[q[p],q[p+1]]})};
+  function hurt(){
+    for(let p=TW;p<TE;p++){if(!on[p])continue;
+      const a=Math.max(0,(Math.abs(t[p])+Math.abs(t[p+1]))/2-.35),edge=(p>TW&&!on[p-1])||(p<TE-1&&!on[p+1]);
+      dm[p]+=DT*(.42*a*a*(edge?4:1)+(edge&&s.broke>11&&s.time-s.tBreak>5&&p>TW+3&&p<TE-4?.55:0))/st[p];
+      if(dm[p]>.6&&!cut[p])cut[p]=1+(p&1);
+      if(dm[p]>1){if(!s.tBreak){s.tBreak=s.time;const c=Math.max(TW+6,Math.min(TE-7,p));
+          for(let k=-6;k<6;k++)queue.push({p:c+k,at:s.time+Math.abs(k+.5)*.13})}else drop(p)}}
+    if(queue.length)queue=queue.filter(e=>e.at>s.time||(drop(e.p),false));}
+  s.reset(o.seed);return s}
+
+</script>
+<script>
+{
+const $=i=>document.getElementById(i),S=Sim(),calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const st={wind:42,mag:1,speed:1,deck:'plate',view:'all',pause:calm,vort:false,stress:'off',heli:true,ship:true,vol:70,replay:true,stage:0,slipAt:0,end:0};
+const HI=[],HT=[];let peak=0,frq=0,lastT=0,cross=[],hAcc=0;
+/* ---------- 音(すべて合成) ---------- */
+const snd=(()=>{let A=null,out,nb,n={},live=0,tc=0,ncut=0,lastHit=0;const o={on:false};
+  const src=()=>{const b=A.createBufferSource();b.buffer=nb;b.loop=true;b.loopStart=0;return b},fil=(t,f,q)=>{const x=A.createBiquadFilter();x.type=t;x.frequency.value=f;x.Q.value=q;return x},gn=v=>{const g=A.createGain();g.gain.value=v;return g};
+  const chain=(...a)=>{a.reduce((x,y)=>(x.connect(y),y));return a};
+  const init=()=>{A=new(self.AudioContext||self.webkitAudioContext)();out=gn(0);const cp=A.createDynamicsCompressor();cp.threshold.value=-14;cp.ratio.value=6;out.connect(cp);const ws=A.createWaveShaper();ws.curve=Float32Array.from({length:2049},(_,i)=>{const x=(i/1024-1)*3;return Math.tanh(x)*.95});const pre=gn(1/3);cp.connect(pre);pre.connect(ws);ws.connect(A.destination);o.ctx=A;o.out=ws;
+    nb=A.createBuffer(1,A.sampleRate*7,A.sampleRate);const d=nb.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
+    const bed=(k,off,...f)=>{const b=src(),g=gn(0);chain(b,...f,g,out);b.start(0,off);n[k]=g;return f};
+    bed('low',0,fil('lowpass',170,.4),fil('highpass',35,.5));n.wf=bed('wind',2,fil('bandpass',420,.8))[0];n.hf=bed('hiss',4,fil('bandpass',1500,.9))[0];n.hum=bed('hang',5,fil('bandpass',118,28),fil('bandpass',118,18));bed('sea',3,fil('lowpass',650,.3),fil('highpass',160,.4))};
+  const mkH=()=>{const b=src(),f=fil('bandpass',210,.7),f2=fil('lowpass',900,.5),ch=gn(0),g=gn(0),l=A.createOscillator(),sh=A.createWaveShaper(),e=A.createOscillator(),ef=fil('lowpass',420,.6),eg=gn(.10),pn=A.createStereoPanner?A.createStereoPanner():gn(1);
+    sh.curve=Float32Array.from({length:1025},(_,i)=>.1+2.4*((i/1024)**5));l.frequency.value=11;chain(l,sh,ch.gain);chain(b,f,f2,ch,g);e.type='sawtooth';e.frequency.value=74;chain(e,ef,eg,g);chain(g,pn,out);b.start(0,1);l.start();e.start();n.H={g,l,e,pn,b}};
+  o.heli=(x,k,dp)=>{if(!A||!o.on)return;if(!n.H){if(!k)return;mkH()}const t=A.currentTime,h=n.H;h.g.gain.setTargetAtTime(k*1.5,t,.15);h.l.frequency.setTargetAtTime(11*dp,t,.2);h.e.frequency.setTargetAtTime(74*dp,t,.2);h.b.playbackRate.setTargetAtTime(dp,t,.2);if(h.pn.pan)h.pn.pan.setTargetAtTime(Math.max(-.8,Math.min(.8,x)),t,.15)};
+  o.horn=(x,k)=>{if(!ok())return;const t=A.currentTime,b=bus(x,k),f=fil('lowpass',620,.8);f.connect(b);for(const [h,v] of[[87,.5],[87.6,.4],[131,.32],[174.5,.16]]){const w=A.createOscillator(),g=gn(0);w.type='sawtooth';w.frequency.setValueAtTime(h*.97,t);w.frequency.linearRampToValueAtTime(h,t+.25);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+.2);g.gain.setValueAtTime(v,t+2.6);g.gain.exponentialRampToValueAtTime(.0005,t+3.5);chain(w,g,f);live++;w.onended=()=>live--;w.start(t);w.stop(t+3.6)}};
+  o.ship=k=>{if(!A||!o.on)return;if(!n.S){if(!k)return;const b=src(),f=fil('lowpass',130,1.2),a=gn(.6),l=A.createOscillator(),lg=gn(.4),g=gn(0);l.frequency.value=4.2;chain(l,lg,a.gain);chain(b,f,a,g,out);b.start(0,6);l.start();n.S=g}n.S.gain.setTargetAtTime(k,A.currentTime,.3)};
+  const bus=(x,v)=>{const g=gn(v);if(A.createStereoPanner){const p=A.createStereoPanner();p.pan.value=Math.max(-.8,Math.min(.8,x));g.connect(p);p.connect(out)}else g.connect(out);return g};
+  const burst=(to,t,a,d,v,f0,f1,type='lowpass',q=.7)=>{const b=src(),f=fil(type,f0,q),g=gn(0);f.frequency.setValueAtTime(f0,t);f.frequency.exponentialRampToValueAtTime(f1,t+a+d);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+a);g.gain.exponentialRampToValueAtTime(.0005,t+a+d);chain(b,f,g,to);live++;b.onended=()=>live--;b.start(t,Math.random()*5);b.stop(t+a+d+.05)};
+  const ok=()=>o.on&&!st.pause&&A&&live<46;
+  const ring=(to,t,f,v,d)=>[1,1.83,2.71,4.16].forEach((m,i)=>{const w=A.createOscillator(),g=gn(0);w.frequency.value=f*m*(1+Math.random()*.03);g.gain.setValueAtTime(v/(i+1),t);g.gain.exponentialRampToValueAtTime(.0004,t+d/(1+i*.5));chain(w,g,to);live++;w.onended=()=>live--;w.start(t);w.stop(t+d)});
+  o.splash=(x,k)=>{if(!ok())return;const t=A.currentTime+Math.random()*.05,b=bus(x,k);burst(b,t,.015,.45,2,240,60);burst(b,t+.02,.07,1.5,1.3,2600,420);burst(b,t+.4,.5,1.9,.3,3600,1300,'bandpass',.5)};
+  o.crash=(x,k)=>{if(!ok()||A.currentTime-lastHit<.07)return;lastHit=A.currentTime;const t=A.currentTime,b=bus(x,k);burst(b,t,.004,.3,1.3,1900,130);burst(b,t+.06,.01,.75,.6,620,90);ring(b,t,95+Math.random()*120,.22,1.5)};
+  o.snap=(x,k)=>{if(!ok())return;const t=A.currentTime,b=bus(x,k);burst(b,t,.002,.1,1,4200,900,'bandpass',.8);ring(b,t,380+Math.random()*420,.16,1.1)};
+  const creak=(x,k)=>{if(!ok())return;const t=A.currentTime,d=.5+Math.random()*1.1,w=A.createOscillator(),f=fil('bandpass',420+Math.random()*700,5),f2=fil('lowpass',1500,.5),g=gn(0),b=bus(x,k),f0=38+Math.random()*50;w.type='sawtooth';
+    w.frequency.setValueAtTime(f0,t);for(let i=1;i<7;i++)w.frequency.linearRampToValueAtTime(f0*(.75+Math.random()*.7),t+d*i/6);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.55,t+d*.3);g.gain.linearRampToValueAtTime(.35,t+d*.7);g.gain.linearRampToValueAtTime(0,t+d);chain(w,f,f2,g,b);live++;w.onended=()=>live--;w.start(t);w.stop(t+d+.02)};
+  o.vol=()=>{if(A)out.gain.setTargetAtTime(o.on&&!st.pause?(st.vol/100)**1.5*2.2:0,A.currentTime,.06)};
+  o.toggle=()=>{try{if(!A)init();o.on=!o.on;if(o.on)A.resume()}catch(e){o.on=false}};
+  o.tick=dt=>{if(!o.on||!A)return;const t=A.currentTime,r=st.wind/42,e=performance.now()/1000,gu=.72+.28*Math.sin(e*.53)*Math.sin(e*.21+1)+.16*Math.sin(e*1.7+Math.sin(e*.6)*2),s=(p,v)=>p.setTargetAtTime(v,t,.12);
+    s(n.low.gain,Math.min(1.5,.75*r*r)*gu);s(n.wind.gain,Math.min(1.1,.6*r**1.6)*gu);s(n.wf.frequency,230+260*r*gu);s(n.hiss.gain,Math.min(.35,.07*r*r)*gu);s(n.hf.frequency,900+800*r*gu);s(n.sea.gain,.07+.06*r);
+    s(n.hang.gain,st.wind<8?0:Math.min(2.4,1.5*r)*gu);n.hum.forEach(f=>s(f.frequency,Math.max(30,.2*st.wind*1.4667/.104*(.94+.08*gu))));
+    const c=S.cut.reduce((a,b)=>a+!!b,0);if(c>ncut)o.snap(0,.5);ncut=c;
+    if(dt&&S.big>.12&&S.broke<42&&(tc-=dt)<0){creak(Math.random()*1.2-.6,Math.min(.6,S.big*.8));tc=.35+Math.random()*.9/Math.min(1,S.big*1.6)}};
+  document.addEventListener('visibilitychange',()=>{if(A&&o.on)document.hidden?A.suspend():A.resume()});
+  return o})();
+/* ---------- シミュレーション進行 ---------- */
+function start(replay,band=true){S.truss=st.deck=='truss';S.reset(7);S.canBreak=false;S.U=st.wind*1.4667;
+  HI.length=HT.length=0;for(let i=0;i<80*240;i++){S.step();if(i>50*240&&i%12==0){HI.push(S.h[64]*.3048);HT.push(S.t[64]*57.3)}}S.canBreak=true;S.time=0;S.dm.fill(0);
+  st.replay=replay;st.stage=0;st.end=0;peak=frq=0;cross=[];if(!band)S.slip();resetFx();ui()}
+function play(v){st.pause=!v;ui()}
+function advance(dt){const n=Math.round(dt*240);for(let i=0;i<n;i++){S.step();
+    const a=S.t[64];if(lastT<0&&a>=0){cross.push(S.time);if(cross.length>4)cross.shift();if(cross.length>1)frq=(cross.length-1)/(cross.at(-1)-cross[0])}lastT=a;
+    if((hAcc+=1/240)>=.05){hAcc=0;const L=S.on[63]||S.on[64];HI.push(L?S.h[64]*.3048:NaN);HT.push(L?a*57.3:NaN);if(HI.length>1200){HI.shift();HT.shift()}}}
+  peak=Math.max(peak*Math.exp(-dt/14),S.big*57.3);
+  if(st.replay&&S.band&&S.time>14)S.slip();
+  const was=st.stage;
+  if(!S.band&&!S.broke)st.stage=Math.max(st.stage,peak>36?2:1);
+  if(S.broke)st.stage=Math.max(st.stage,3);if(S.broke>12)st.stage=Math.max(st.stage,4);
+  if(S.broke>42&&!st.end)st.end=S.time;if(st.end&&S.time-st.end>6)st.stage=5;
+  if(was!=st.stage)ui()}
+/* ---------- 応力(梁要素の曲げ・せん断、床桁、吊材、主索) ---------- */
+const F32=()=>new Float32Array(101),FE={top:0,hang:1,g:[F32(),F32()],tau:F32(),fl:[F32(),F32(),F32()],hr:[F32(),F32()],cb:[1,1,1,1]};
+function stressCalc(dt){const mx=st.stress=='max',k=mx?Math.exp(-dt/15):0,put=(a,i,v)=>{a[i]=Math.max(Math.min(v,999),a[i]*k)},c=S.truss?14:4,Aw=S.truss?150:48;let top=0,hg=0;
+  for(let i=0;i<101;i++){const d=((S.on[i-1]||0)+(S.on[i]||0))/2,fix=!i||i==100||i==22||i==78;
+    for(const e of[0,1]){put(FE.g[e],i,Math.abs(S.Mh[i]+(e?-1:1)*S.Mt[i]/19.5)/S.EI*c*2e5);
+      let h=fix?1:d*Math.max(0,1+(S.ah[i]+(e?-19.5:19.5)*S.aq[i])/32.2);if(S.cut[i]==e+1)h=0;else if(S.cut[i-1]==e+1||S.cut[i+1]==e+1)h*=1.5;put(FE.hr[e],i,h);
+      if(!fix&&d){top=Math.max(top,FE.g[e][i]);hg=Math.max(hg,FE.hr[e][i])}}
+    const dt1=(S.on[i]?S.t[i+1]-S.t[i]:0)+(S.on[i-1]?S.t[i]-S.t[i-1]:0);put(FE.tau,i,Math.abs(S.GJ*dt1/100/39/Aw*.006895));
+    [13,0,-13].forEach((z,j)=>put(FE.fl[j],i,fix?63:d?63*Math.max(0,1+(S.ah[i]+z*S.aq[i])/32.2):0))}
+  for(let j=0;j<4;j++)FE.cb[j]=Math.max(S.T[j]/S.H0,FE.cb[j]*k);FE.top=top;FE.hang=hg}
+/* ---------- 画面の文字と操作 ---------- */
+const MS=[['9:30','風速42mph。桁は上下に波打っている'],['10:03','中央のケーブルバンドが滑り、ねじれが始まった'],['10:07','東西が逆向きに、45度近くまで傾く'],['11:02','東側の桁が約180m分外れ、海へ落ちる'],['11:06','残った桁が端から次々に落ちていく'],['11:10','崩壊が終わる。側径間は支えを失って垂れ下がった']];
+const btns=(id,arr,cur,fn)=>{$(id).innerHTML=arr.map(([k,l])=>`<button data-k="${k}">${l}</button>`).join('');$(id).onclick=e=>{const k=e.target.dataset.k;if(k)fn(k)}};
+const mark=(id,k)=>$(id).querySelectorAll('button[data-k]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.k==k));
+const SAY=[['こちら上空です。橋の中央付近で、桁が波のように上下しています','風速は42mph。波は主塔から主塔まで続いています'],['動きが変わりました。桁が横に傾き始めています','中央を境に、東側と西側が逆に傾いています'],['大きく傾いています。路面は45度近くに達しました','中央だけはほとんど傾いていません。ここがねじれの節です','路面には車が1台、取り残されています'],['落ちました。東側の桁が海へ落ちていきます'],['残った桁も、端から次々に落ちています','重さを失った主索が跳ね上がりました'],['中央径間はほとんど残っていません','側径間が重みで垂れ下がっています']];
+let lastMsg='';
+function ui(){
+  $('windO').textContent=`${st.wind} mph（${(st.wind*.447).toFixed(1)} m/s）`;$('magO').textContent=st.mag+'倍';$('wind').value=st.wind;$('mag').value=st.mag;
+  $('pause').textContent=st.pause?'再生':'一時停止';mark('speeds',st.speed);mark('decks',st.deck);mark('bands',S.band?'on':'off');mark('views',st.view);mark('vtx',st.vort?'on':'off');$('vb').setAttribute('aria-pressed',st.vort);$('sb').setAttribute('aria-pressed',snd.on);$('sb').textContent=snd.on?'音を止める':'音を出す';$('vol').value=st.vol;$('volO').textContent=st.vol+'%';$('vl').hidden=!st.vort;snd.vol();mark('str',st.stress);$('stb').setAttribute('aria-pressed',st.stress!='off');$('sl').hidden=st.stress=='off';mark('hel',st.view=='heli'?'chase':st.heli?'on':'off');mark('shp',st.ship?'on':'off');const lv={hcam:'ヘリ中継',tcam:'タンカー船上'}[st.view];$('live').hidden=!lv;$('live').textContent=lv||'';
+  $('bands').querySelector('[data-k=on]').disabled=!!S.broke;
+  document.querySelectorAll('#hist li').forEach(l=>l.classList.toggle('on',st.replay&&st.stage==l.dataset.s));live()}
+function live(){let m;
+  if(st.replay){$('clock').textContent=MS[st.stage][0];m=MS[st.stage][1]}
+  else{const s=Math.floor(S.time);$('clock').textContent=`${s/60|0}:${String(s%60).padStart(2,'0')}`;
+    m=S.broke>42?'中央径間はほとんど落ちた':S.broke?'桁が破断し、海へ落ちている':peak>20?'大きなねじれが続き、吊材の根元が傷んでいく':peak>3&&HT.length>200&&S.big*57.3>1?'ねじれが出ている。育つか消えるかは風速しだい':st.wind<6?'風はほとんどない':st.deck=='truss'?'トラスの桁は安定している':'上下に波打っているが、ねじれは育っていない'}
+  if(st.vort)$('vl').innerHTML=st.wind<5?'風が弱く、渦はほとんどできません':`カルマン渦 毎秒${(.11*st.wind*1.4667/(S.truss?3:8)).toFixed(1)}回　<i style="color:#ffe08a">黄</i>と<i style="color:#fff">白</i>は逆回り`+(peak>8&&!S.truss?'　<i style="color:#ff8a68">赤</i>はねじれが作る大きな渦':'');
+  if(st.view=='hcam'&&st.replay){const a=SAY[st.stage];m=a[Math.floor(performance.now()/7000)%a.length]}
+  if(st.stress!='off')$('slt').innerHTML=`${st.stress=='max'?'直近の最大':'いま'}　桁 <b class="n">${FE.top.toFixed(0)} MPa</b>　吊材 <b class="n">${FE.hang.toFixed(1)}倍</b>`;
+  if(m!=lastMsg)$('msg').textContent=lastMsg=m;
+  $('stat').innerHTML=S.broke?`落下した桁<br><b>${Math.round(S.broke*15.24)}</b> m`:`最大ねじれ <b>${peak.toFixed(0)}</b> 度<br>${peak>2&&frq?`毎分 ${(frq*60).toFixed(0)} 回`:'上下の波 ±'+(Math.max(...HI.slice(-200).map(Math.abs),0)).toFixed(1)+' m'}`}
+btns('speeds',[[.5,'0.5倍'],[1,'1倍'],[2,'2倍'],[4,'4倍']],0,k=>{st.speed=+k;ui()});
+btns('bands',[['on','効いている'],['off','滑った']],0,k=>{if(k=='off')S.slip();else if(!S.broke)S.band=true;st.replay=false;ui()});
+btns('decks',[['plate','1940年の板桁'],['truss','トラス桁']],0,k=>{st.deck=k;start(false,S.band)});
+btns('views',[['all','全景'],['road','路面'],['side','横'],['near','桁の近く'],['hcam','ヘリ目線'],['tcam','タンカー目線']],0,k=>{if(k=='hcam')st.heli=true;if(k=='tcam')st.ship=true;st.view=k;setView(k);ui()});
+$('views').insertAdjacentHTML('beforeend','<div id="zoom"><button aria-label="近づく" data-z=".8">＋</button><button aria-label="離れる" data-z="1.25">−</button></div>');
+$('views').insertAdjacentHTML('beforeend','<div id="fx"><button id="vb">カルマン渦</button><button id="stb">応力</button><button id="sb">音を出す</button></div><p id="vl" hidden></p><div id="sl" hidden><span id="slt"></span><div class="bar"></div><div class="tk n"><span>0</span><span>50</span><span>100</span><span>150</span><span>200 MPa</span></div><div class="tk n"><span>0</span><span>無風時の1倍</span><span>2倍</span></div></div>');
+const vortex=on=>{st.vort=on;if(on){fillV();st.view='wake';setView('wake')}else if(st.view=='wake'){st.view='all';setView('all')}dirty=true;ui()};
+$('vb').onclick=()=>vortex(!st.vort);btns('vtx',[['on','表示'],['off','隠す']],0,k=>vortex(k=='on'));
+const stress=k=>{st.stress=k;dirty=true;ui()};$('stb').onclick=()=>stress(st.stress=='off'?'now':'off');btns('str',[['off','隠す'],['now','瞬間'],['max','最大']],0,stress);
+btns('hel',[['on','飛ばす'],['off','飛ばさない'],['call','今すぐ呼ぶ'],['chase','追いかける']],0,k=>{if(k=='call'||k=='chase'){st.heli=true;callH();if(k=='chase'){st.view='heli';setView('heli');play(true);$('stage').scrollIntoView({behavior:calm?'auto':'smooth'})}}else{st.heli=k=='on';if(!st.heli&&/^h/.test(st.view)){st.view='all';setView('all')}}dirty=true;ui()});
+btns('shp',[['on','通す'],['off','通さない'],['call','橋の手前に呼ぶ']],0,k=>{if(k=='call'){st.ship=true;callS()}else{st.ship=k=='on';if(!st.ship&&st.view=='tcam'){st.view='all';setView('all')}}dirty=true;ui()});
+$('sb').onclick=()=>{snd.toggle();ui()};$('vol').oninput=e=>{st.vol=+e.target.value;snd.vol();ui()};
+$('zoom').onclick=e=>{const z=+e.target.dataset.z;if(z)zoom(z)};
+$('wind').oninput=e=>{st.wind=+e.target.value;S.U=st.wind*1.4667;if(st.wind!=42)st.replay=false;ui()};
+$('mag').oninput=e=>{st.mag=+e.target.value;ui();dirty=true};
+$('pause').onclick=()=>play(st.pause);
+$('replay').onclick=()=>{st.wind=42;st.deck='plate';start(true);play(true)};
+$('reset').onclick=()=>start(false);
+const T={band:[42,'plate',true],weak:[30,'plate',false],truss:[42,'truss',false],gale:[60,'plate',true]};
+$('try').onclick=e=>{const t=T[e.target.dataset.t];if(!t)return;st.wind=t[0];st.deck=t[1];start(false,t[2]);play(true);$('stage').scrollIntoView({behavior:calm?'auto':'smooth'})};
+/* ---------- 3D ---------- */
+let dirty=true,R=null,scene,cam,fillV=()=>{},callH=()=>{},callS=()=>{},setView=()=>{},zoom=()=>{},resetFx=()=>{},draw3=()=>{};
+const BY=x=>{const a=Math.abs(x);return a<1400?192-12*(a/1400)**2:180-10*(a-1400)/1100},TOP=430;
+const X=i=>(i-50)*50,cabY0=x=>{const a=Math.abs(x);if(a<=1400)return 198+(TOP-198)*(a/1400)**2;const u=(a-1400)/1100;return TOP+(176-TOP)*u-36*4*u*(1-u)};
+function init3(){
+  R=new THREE.WebGLRenderer({canvas:$('gl'),antialias:true});R.outputEncoding=THREE.sRGBEncoding;
+  const FOG=0xb4c1b4;scene=new THREE.Scene();scene.fog=new THREE.FogExp2(FOG,.00005);cam=new THREE.PerspectiveCamera(42,1,4,60000);
+  scene.add(new THREE.HemisphereLight(0xe9efe6,0x35504a,.85));const sun=new THREE.DirectionalLight(0xfff0cf,.75);sun.position.set(-.5,.8,.75);scene.add(sun);
+  const noise=`float hs(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}float ns(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hs(i),hs(i+vec2(1,0)),f.x),mix(hs(i+vec2(0,1)),hs(i+vec2(1,1)),f.x),f.y);}float fb(vec2 p){return ns(p)*.5+ns(p*2.1+7.)*.28+ns(p*4.3+3.)*.15+ns(p*8.7)*.07;}`;
+  const sky=new THREE.Mesh(new THREE.SphereGeometry(40000,32,16),new THREE.ShaderMaterial({side:1,depthWrite:false,uniforms:{t:{value:0}},vertexShader:'varying vec3 p;void main(){p=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+    fragmentShader:noise+`varying vec3 p;uniform float t;void main(){float y=max(p.y,0.);vec2 q=p.xz/(y+.16)*1.1+vec2(0.,-t*.006);float c=smoothstep(.3,.75,fb(q));float d=fb(q*2.3+4.);
+    vec3 a=mix(vec3(.79,.80,.70),vec3(.40,.50,.50),smoothstep(0.,.55,y));vec3 k=mix(vec3(.33,.41,.41),vec3(.83,.83,.75),d);vec3 o=mix(a,k,c*.75);o=mix(vec3(.663,.722,.678),o,smoothstep(0.,.14,y));gl_FragColor=vec4(o,1.);}`}));scene.add(sky);
+  const sea=new THREE.Mesh(new THREE.PlaneGeometry(80000,80000),new THREE.ShaderMaterial({uniforms:{t:{value:0},w:{value:1}},vertexShader:'varying vec3 p;void main(){vec4 q=modelMatrix*vec4(position,1.);p=q.xyz;gl_Position=projectionMatrix*viewMatrix*q;}',
+    fragmentShader:noise+`varying vec3 p;uniform float t,w;void main(){vec3 v=cameraPosition-p;float d=length(v);v/=d;vec2 q=p.xz*vec2(.6,1.);vec2 m=vec2(0.,t*7.);
+    float e=2.+d*.004;vec2 a=q+m;float k=fb(a/55.)+.45*fb((q+m*1.6)/17.);float kx=fb((a+vec2(e,0.))/55.)+.45*fb((q+m*1.6+vec2(e,0.))/17.);float kz=fb((a+vec2(0.,e))/55.)+.45*fb((q+m*1.6+vec2(0.,e))/17.);
+    float s=(6.+10.*w)/(1.+d*.00035);vec3 n=normalize(vec3((k-kx)/e*s,1.,(k-kz)/e*s));float f=pow(1.-max(dot(n,v),0.),4.);
+    vec3 c=mix(vec3(.055,.17,.165),vec3(.60,.67,.62),clamp(f,0.,.9));c+=vec3(.05,.09,.075)*smoothstep(.75,1.1,k);
+    c=mix(c,vec3(.82,.86,.8),smoothstep(.98,1.12,k)*w*.6/(1.+d*.0004));float g=1.-exp(-d*d*7.7e-9);gl_FragColor=vec4(mix(c,vec3(.663,.722,.678),g),1.);}`}));sea.rotation.x=-Math.PI/2;scene.add(sea);
+  const M=(c,o)=>new THREE.MeshLambertMaterial({color:c,...o});
+  const box=(w,h,d,x,y,z,m,par=scene)=>{const b=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);b.position.set(x,y,z);par.add(b);return b};
+  /* 両岸の崖と針葉樹 */
+  const hgt=(x,z)=>{const a=Math.abs(x),sh=2560+170*Math.sin(z*.0011+(x>0?1:4))+90*Math.sin(z*.0031);const u=(a-sh)/420;if(u<0)return -60;const cut=Math.abs(z)<130?1:Math.min(1,0);const b=Math.min(1,u)**.6*175+Math.min(1,Math.max(0,(a-3300)/4000))*260+35*Math.sin(z*.002+a*.001);return cut?Math.min(b,160):b};
+  const land=M(0x4a5f47,{flatShading:true}),tr=[];let sd=3;const rd=()=>(sd=(sd*16807)%2147483647)/2147483647;
+  for(const sg of[-1,1]){const g=new THREE.PlaneGeometry(9000,22000,60,120);g.rotateX(-Math.PI/2);const p=g.attributes.position;
+    for(let i=0;i<p.count;i++){const x=sg*(p.getX(i)+6700),z=p.getZ(i);p.setXYZ(i,x,hgt(x,z),z)}
+    if(sg<0){const ix=g.index.array;for(let i=0;i<ix.length;i+=3){const a=ix[i];ix[i]=ix[i+1];ix[i+1]=a}}g.computeVertexNormals();scene.add(new THREE.Mesh(g,land));
+    for(let i=0;i<1500;i++){const x=sg*(2750+rd()**1.7*2600),z=(rd()-.5)*13000,y=hgt(x,z);if(y>40&&Math.abs(z)>120)tr.push([x,y,z])}}
+  const tg=new THREE.ConeGeometry(26,120,6);tg.translate(0,55,0);const ti=new THREE.InstancedMesh(tg,M(0x2c4a3a,{flatShading:true}),tr.length),o=new THREE.Object3D(),col=new THREE.Color();
+  tr.forEach((p,i)=>{o.position.set(...p);const s=.6+rd()*.8;o.scale.set(s,s*(.8+rd()*.5),s);o.updateMatrix();ti.setMatrixAt(i,o.matrix);ti.setColorAt(i,col.setHSL(.40+rd()*.05,.25,.6+rd()*.4))});scene.add(ti);
+  for(const [z0,c,hh] of[[-21000,0x8ea39a,900],[21000,0x8ea39a,900],[-13500,0x758f83,560]]){const s=new THREE.Shape();s.moveTo(-26000,-50);for(let i=0;i<=60;i++){const x=-26000+i*866;s.lineTo(x,hh*(.45+.3*Math.sin(i*.5+z0)+.2*Math.sin(i*1.3)+.08*Math.sin(i*3.1)))}s.lineTo(26000,-50);
+    const m=new THREE.Mesh(new THREE.ShapeGeometry(s),new THREE.MeshBasicMaterial({color:c,side:2,fog:false}));m.position.z=z0;scene.add(m)}
+  /* 主塔・橋脚・アンカレイジ */
+  const steel=M(0x4f7460),conc=M(0xb9b7a6),road=M(0x8f8e84),tw=[];
+  for(const sg of[-1,1]){const x=sg*1400;box(66,34,118,x,10,0,conc);box(48,24,100,x,34,0,conc);const g=new THREE.Group();g.position.set(x,46,0);scene.add(g);tw.push(g);const Hh=TOP-46;
+    for(const z of[-1,1]){const L=new THREE.CylinderGeometry(7.5,12,Hh,4,1);L.rotateY(Math.PI/4);const l=new THREE.Mesh(L,steel);l.position.set(0,Hh/2,z*24);l.rotation.x=-z*.0115;g.add(l);box(17,9,15,0,Hh+2,z*21.5,steel,g)}
+    for(const [y,h] of[[118,10],[218,12],[300,11],[Hh-9,14]])box(9,h,42,0,y,0,steel,g);box(9,9,50,0,4,0,steel,g);
+    for(const [a,b] of[[8,60],[64,114]])for(const s of[-1,1]){const l=Math.hypot(b-a,46),m=box(5,l,5,0,(a+b)/2,0,steel,g);m.rotation.x=s*Math.atan2(46,b-a)}
+    box(150,170,96,sg*2570,90,0,conc);box(900,7,39,sg*3090,168,0,road);for(let i=0;i<5;i++)box(8,170,34,sg*(2740+i*130),80,0,conc)}
+  /* 桁: 1区間を2分割し、断面の板を毎フレーム組み立てる */
+  const SUB=2,NQ=22,nq=100*SUB*NQ,pos=new Float32Array(nq*12),cl=new Float32Array(nq*12),ix=new Uint32Array(nq*6);
+  for(let i=0;i<nq;i++)ix.set([0,1,2,0,2,3].map(k=>i*4+k),i*6);
+  const dg=new THREE.BufferGeometry();dg.setAttribute('position',new THREE.BufferAttribute(pos,3));dg.setAttribute('color',new THREE.BufferAttribute(cl,3));dg.setIndex(new THREE.BufferAttribute(ix,1));
+  const deck=new THREE.Mesh(dg,new THREE.MeshLambertMaterial({vertexColors:true,side:2}));deck.frustumCulled=false;scene.add(deck);
+  const lin=h=>{const c=new THREE.Color(h).convertSRGBToLinear();return[c.r,c.g,c.b]},GR=lin(0x7d9a86),GD=lin(0x4d6658),RD=lin(0xa5a296),WK=lin(0xc2bfae),LN=lin(0xf2ead0);
+  let qi=0;const quad=(A,B,z0,y0,z1,y1,c)=>{// A,B={x,y,t,z}: 断面上の2点を橋軸方向へ延ばした面
+    const P=(F,z,y,k)=>{const s=Math.sin(F.t),co=Math.cos(F.t);pos[k]=F.x;pos[k+1]=F.y+z*s+y*co;pos[k+2]=F.z+z*co-y*s};const k=qi*12;P(A,z0,y0,k);P(B,z0,y0,k+3);P(B,z1,y1,k+6);P(A,z1,y1,k+9);for(let i=0;i<4;i++)cl.set(c,k+i*3);qi++};
+  const diag=(A,B,z,ya,yb,c)=>{const P=(F,y,k)=>{const s=Math.sin(F.t),co=Math.cos(F.t);pos[k]=F.x;pos[k+1]=F.y+z*s+y*co;pos[k+2]=F.z+z*co-y*s},k=qi*12;P(A,ya,k);P(A,ya+2.2,k+3);P(B,yb+2.2,k+6);P(B,yb,k+9);for(let i=0;i<4;i++)cl.set(c,k+i*3);qi++};
+  /* 応力の色: 0〜1 を青→赤へ */
+  const ST=[[0,0x1c3fd0],[.25,0x19b5e6],[.5,0x35c759],[.72,0xffe135],[.95,0xe8231c],[1.01,0xc40f1a]],LUT=[];for(let i=0;i<=64;i++){const t=i/64;let j=0;while(t>ST[j+1][0])j++;const u=(t-ST[j][0])/(ST[j+1][0]-ST[j][0]),a=new THREE.Color(ST[j][1]),b=new THREE.Color(ST[j+1][1]);a.lerp(b,u).convertSRGBToLinear();LUT.push([a.r,a.g,a.b])}
+  const jet=t=>LUT[Math.max(0,Math.min(64,Math.round(t*64)))],OFF=lin(0x8b9590);
+  const sval=(F,z,y,tr)=>{const i=F.i|0,u=F.i-i,L=a=>u?a[i]*(1-u)+a[i+1]*u:a[i],ta=L(FE.tau);if(Math.abs(z)>18.4){const r=Math.max(-1,Math.min(1,tr?(y+12)/14:y/4)),b=L(FE.g[z>0?0:1])*r;return Math.sqrt(b*b+3*ta*ta*(1.2-r*r))}
+    const s=z/13,f=s>0?L(FE.fl[0])*s+L(FE.fl[1])*(1-s):L(FE.fl[2])*-s+L(FE.fl[1])*(1+s);return Math.hypot(f*(1-(z/19.5)**2),ta)};
+  const segS=(A,B,tr,s)=>{const Q=(z0,y0,z1,y1)=>{quad(A,B,z0,y0,z1,y1,OFF);if(!(A.i>=0))return;[[A,z0,y0],[B,z0,y0],[B,z1,y1],[A,z1,y1]].forEach((e,j)=>cl.set(jet(sval(e[0],e[1],e[2],tr)/200),(qi-1)*12+j*3))};
+    for(const z of[-18.4,-9.2,0,9.2])Q(z,0,z+9.2,0);for(const z of[-19.5,19.5]){if(!tr){Q(z,-4,z,-2);Q(z,-2,z,0);Q(z,0,z,2);Q(z,2,z,4);Q(z-1,4,z+1,4);Q(z-1,-4,z+1,-4)}else{Q(z,-1,z,2.5);Q(z,-27,z,-24);diag(A,B,z,s?-25:-1,s?-1:-25,A.i>=0?jet(sval(A,z,-12,1)/200):OFF)}}};
+  const deckN=deck.material,deckS=new THREE.MeshBasicMaterial({vertexColors:true,side:2,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1}),wire=new THREE.Mesh(dg,new THREE.MeshBasicMaterial({color:0x0b1c1a,wireframe:true,transparent:true,opacity:.32}));wire.frustumCulled=false;scene.add(wire);
+  const seg=(A,B,tr,s)=>{if(st.stress!='off')return segS(A,B,tr,s);quad(A,B,-13,0,13,0,RD);quad(A,B,13,.8,18.5,.8,WK);quad(A,B,-18.5,.8,-13,.8,WK);quad(A,B,-.35,.25,.35,.25,LN);
+    quad(A,A,-19.5,-4.2,19.5,0,GD);
+    if(!tr){for(const z of[-19.5,19.5]){quad(A,B,z,-4,z,4,GR);quad(A,B,z-1,4,z+1,4,WK);quad(A,B,z-1,-4,z+1,-4,GD)}}
+    else for(const z of[-19.5,19.5]){quad(A,B,z,-1,z,2.5,GR);quad(A,B,z,-27,z,-24,GR);diag(A,B,z,s?-25:-1,s?-1:-25,GR);diag(A,{...A,x:A.x+2.4},z,-25,-1,GR)}};
+  /* 主索と吊材 */
+  const K=6,cg=[0,1].map(()=>{const g=new THREE.BufferGeometry(),p=new Float32Array(101*K*3),n=new Float32Array(101*K*3),id=[];for(let i=0;i<101;i++)for(let k=0;k<K;k++){const a=k/K*6.2832;n.set([0,Math.sin(a),Math.cos(a)],(i*K+k)*3);if(i<100){const a0=i*K+k,a1=i*K+(k+1)%K;id.push(a0,a0+K,a1,a1,a0+K,a1+K)}}
+    g.setAttribute('position',new THREE.BufferAttribute(p,3));g.setAttribute('normal',new THREE.BufferAttribute(n,3));g.setIndex(id);const m=new THREE.Mesh(g,M(0x33433a,{side:2}));m.frustumCulled=false;scene.add(m);return g});
+  const hp=new Float32Array(101*2*6),hg=new THREE.BufferGeometry();hg.setAttribute('position',new THREE.BufferAttribute(hp,3));const hang=new THREE.LineSegments(hg,new THREE.LineBasicMaterial({color:0x2a3832}));hang.frustumCulled=false;scene.add(hang);
+  const cabN=cg.map(g=>{const a=new THREE.BufferAttribute(new Float32Array(101*K*3),3);g.setAttribute('color',a);return a}),cabS=new THREE.MeshBasicMaterial({vertexColors:true,side:2}),hi=new THREE.InstancedMesh(new THREE.CylinderGeometry(.75,.75,1,5),new THREE.MeshBasicMaterial({color:0xffffff}),202),cB=new THREE.Color();hi.frustumCulled=false;hi.setColorAt(0,cB);scene.add(hi);
+  const cabM=scene.children.filter(c=>c.isMesh&&cg.includes(c.geometry)),cabL=cabM[0].material,twS=tw.map(()=>new THREE.MeshLambertMaterial({color:0xffffff}));tw.forEach(g=>g.children.forEach(c=>c.userData.m=c.material));let sOn=null;
+  const stressDraw=cy=>{const on=st.stress!='off';if(on!==sOn){sOn=on;deck.material=on?deckS:deckN;wire.visible=hi.visible=on;hang.visible=!on;cabM.forEach(c=>c.material=on?cabS:cabL);tw.forEach((g,i)=>g.children.forEach(c=>c.material=on?twS[i]:c.userData.m))}if(!on)return;
+    for(const c of[0,1]){const a=cabN[c].array;for(let i=0;i<101;i++){const p=cy[c][Math.max(0,i-1)],q=cy[c][Math.min(100,i+1)],sl=(q[1]-p[1])/(q[0]-p[0]),v=jet(FE.cb[c*2+(i<50?0:1)]*Math.sqrt(1+sl*sl)/2);for(let k=0;k<K;k++)a.set(v,(i*K+k)*3)}cabN[c].needsUpdate=true}
+    for(let j=0;j<202;j++){const k=j*6,dx=hp[k+3]-hp[k],dy=hp[k+4]-hp[k+1],dz=hp[k+5]-hp[k+2],l=Math.hypot(dx,dy,dz)||.001;ev3.set(dx/l,dy/l,dz/l);o.quaternion.setFromUnitVectors(YU,ev3);o.position.set(hp[k]+dx/2,hp[k+1]+dy/2,hp[k+2]+dz/2);o.scale.set(1,l,1);o.updateMatrix();hi.setMatrixAt(j,o.matrix);const v=jet(FE.hr[j<101?0:1][j%101]/2);hi.setColorAt(j,cB.setRGB(...v))}
+    hi.instanceMatrix.needsUpdate=hi.instanceColor.needsUpdate=true;twS.forEach((m,i)=>m.color.setRGB(...jet((FE.cb[i]+FE.cb[2+i])/4)))};
+  const YU=new THREE.Vector3(0,1,0);
+  /* ヘリコプター: 丸い風防と骨組みの尾をもつ小型機 */
+  const hc=new THREE.Group(),hs=2.4,hm=M(0xd9482b),hk=M(0x2a3230),hw=M(0xe9e6d6);hc.scale.setScalar(hs);scene.add(hc);{
+    const bub=new THREE.Mesh(new THREE.SphereGeometry(3.7,18,14),new THREE.MeshPhongMaterial({color:0x9cc4c0,transparent:true,opacity:.45,shininess:120,specular:0xffffff,depthWrite:false}));bub.position.set(4.6,0,0);hc.add(bub);
+    box(5.5,1.2,5,2.6,-2.6,0,hm,hc);box(4.4,4.2,4.2,-.2,-.4,0,hm,hc);box(1.3,2.6,1.3,4.2,-1,-1.1,hk,hc);box(1.3,2.6,1.3,4.2,-1,1.1,hk,hc);box(2.6,1.7,1.7,-1,2.6,2,hw,hc);box(2.6,1.7,1.7,-1,2.6,-2,hw,hc);box(.6,4,.6,0,3.8,0,hk,hc);
+    const rod=(a,b,t,mt)=>{const A=new THREE.Vector3(...a),B=new THREE.Vector3(...b),l=A.distanceTo(B),m=new THREE.Mesh(new THREE.CylinderGeometry(t,t,l,5),mt);m.position.copy(A).add(B).multiplyScalar(.5);m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),B.sub(A).normalize());hc.add(m)};
+    const c0=[[-2,1.4,0],[-2,-1.8,1.7],[-2,-1.8,-1.7]],c1=[[-21,1.9,0],[-21,.9,.5],[-21,.9,-.5]],at=(j,u)=>c0[j].map((v,n)=>v+(c1[j][n]-v)*u);for(let j=0;j<3;j++){rod(c0[j],c1[j],.17,hm);for(let k=0;k<6;k++)rod(at(j,k/6),at((j+1)%3,(k+1)/6),.1,hm)}
+    for(const z of[-3.6,3.6]){rod([-3.5,-6,z],[7,-6,z],.2,hk);rod([0,-2.4,z*.5],[0,-6,z],.16,hk);rod([4,-2.8,z*.5],[4,-6,z],.16,hk)}rod([-21,1.4,0],[-22.5,4.4,0],.25,hm)}
+  const ro1=new THREE.Group();ro1.position.y=5.9;box(36,.16,1,0,0,0,hk,ro1);const dm=o=>new THREE.MeshBasicMaterial({color:0xdfe5da,transparent:true,opacity:o,side:2,depthWrite:false}),dsk=new THREE.Mesh(new THREE.CircleGeometry(18,40),dm(.2));dsk.rotation.x=-Math.PI/2;ro1.add(dsk);hc.add(ro1);
+  const ro2=new THREE.Group();ro2.position.set(-22,2.6,.9);box(.5,5.6,.12,0,0,0,hk,ro2);ro2.add(new THREE.Mesh(new THREE.CircleGeometry(2.8,24),dm(.25)));hc.add(ro2);
+  const PT=[[3000,480,900],[2100,350,420],[1300,275,230],[650,250,200],[60,270,210],[-380,320,0],[-150,285,-210],[400,255,-230],[1000,270,-260],[1900,380,-600],[3400,620,-1800]],path=[1,-1].map(f=>new THREE.CatmullRomCurve3(PT.map(v=>new THREE.Vector3(v[0]*f,v[1],v[2])),false,'centripetal')),LEN=path[0].getLength(),h1=new THREE.Vector3(),h2=new THREE.Vector3();
+  let hT=-14,hN=0,pd0=0;hc.visible=false;callH=()=>{if(hT<0||hT>50)hT=0};
+  let orb=false,oT=0;const heli=(dt,rt)=>{
+    if(st.view=='hcam'){if(!orb){orb=true;oT=0}oT+=dt;const a=.62+.62*Math.sin(oT*.045);hc.position.set(900*Math.sin(a),345+28*Math.sin(oT*.13),780*Math.cos(a));hc.visible=false;snd.heli(0,.42,1);return}
+    if(orb){orb=false;hT=-20}
+    if(!st.heli){hc.visible=false;snd.heli(0,0,1);if(hT>0)hT=-15;return}if(hT>=-.001||dt)hT+=dt;const D=LEN/145;if(hT>D){hT=-Math.max(5,85-D);hN++;if(st.view=='heli'){st.view='all';setView('all');ui()}}
+    hc.visible=hT>=0;if(hT<0){snd.heli(0,0,1);return}const c=path[hN%2],u=Math.min(.999,hT/D);c.getPointAt(u,h1);c.getTangentAt(u,h2);const y0=Math.atan2(-h2.z,h2.x);c.getTangentAt(Math.min(1,u+.025),h2);let b=Math.atan2(-h2.z,h2.x)-y0;b=Math.atan2(Math.sin(b),Math.cos(b));
+    h1.y+=Math.sin(hT*1.1)*5;hc.position.copy(h1);hc.rotation.set(0,0,0);hc.rotateY(y0);hc.rotateX(Math.max(-.5,Math.min(.5,-b*1.1)));hc.rotateZ(-.09+Math.sin(hT*.9)*.02);ro1.rotation.y=hT*34;ro2.rotation.z=hT*70;
+    const d=cam.position.distanceTo(h1),vr=dt?(d-pd0)/dt:0;pd0=d;ev3.copy(h1).project(cam);snd.heli(ev3.z>1?0:ev3.x*.8,Math.min(1.1,(330/(d+170))**1.15),1125/(1125+Math.max(-250,Math.min(250,vr))))};
+  const dot=document.createElement('canvas');dot.width=dot.height=32;const dc=dot.getContext('2d'),gr=dc.createRadialGradient(16,16,0,16,16,16);gr.addColorStop(0,'#fff');gr.addColorStop(1,'#fff0');dc.fillStyle=gr;dc.fillRect(0,0,32,32);
+  /* 石油タンカー: 中央に船橋、船尾に煙突をもつ1940年代型。船首は-z(北) */
+  const sh=new THREE.Group();scene.add(sh);const SX=-140,SV=46;let sZ=1750,horn=0;callS=()=>{sZ=1500;horn=0};{
+    const hb=u=>u<-.5?34*(1-((-u-.5)/.5)**2.3):u>.68?34*(1-((u-.68)/.32)**2.4*.6):34,dy=u=>19+(u<-.2?9*((-u-.2)/.8)**2:0)+(u>.6?3*((u-.6)/.4)**2:0);
+    const hull=(u0,u1,yb,yt,fl,ms,md)=>{const n=40,v=[],dk=[];for(let i=0;i<n;i++){const a=u0+(u1-u0)*i/n,b=u0+(u1-u0)*(i+1)/n,P=(u,top,s)=>[s*(top?hb(u)*1:hb(u)*(1-fl*Math.max(0,-u-.45))),top?yt(u):yb(u),u*261];
+        for(const s of[-1,1])v.push(...P(a,0,s),...P(b,0,s),...P(b,1,s),...P(a,0,s),...P(b,1,s),...P(a,1,s));dk.push(...P(a,1,-1),...P(b,1,1),...P(b,1,-1),...P(a,1,-1),...P(a,1,1),...P(b,1,1))}
+      const E=(u)=>{const w=hb(u),z=u*261;v.push(-w,yb(u),z,w,yb(u),z,w,yt(u),z,-w,yb(u),z,w,yt(u),z,-w,yt(u),z)};E(u0);E(u1);
+      for(const [a,m] of[[v,ms],[dk,md]]){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(new Float32Array(a),3));g.computeVertexNormals();sh.add(new THREE.Mesh(g,m))}};
+    const blk=M(0x20282a,{side:2}),red=M(0x8f3324,{side:2}),dkm=M(0x7a4436,{side:2}),wht=M(0xe8e6d8),buf=M(0xc9a468),gla=M(0x22363a),pip=M(0x9c5a45),mst=M(0xcfc9b0);
+    hull(-1,1,()=>-12,()=>5,.5,red,red);hull(-1,1,()=>5,dy,.5,blk,dkm);hull(-1,-.76,dy,u=>dy(u)+8,0,blk,dkm);hull(.56,1,dy,u=>dy(u)+8,0,blk,dkm);
+    const B=(w,h,d,x,y,z,m)=>box(w,h,d,x,y,z,m,sh),win=(w,y,z,d,x=0)=>{B(w+.4,2.6,d+.4,x,y,z,gla)};
+    B(58,9,42,0,23.5,-30,wht);B(50,9,36,0,32.5,-30,wht);win(50,33.5,-30,36);B(44,9,30,0,41.5,-30,wht);win(44,42.5,-30,30);B(70,1.2,24,0,46.4,-34,wht);B(34,8,20,0,50.5,-32,wht);win(34,51.5,-32,20);B(36,1,22,0,55,-32,mst);
+    B(52,10,86,0,32,196,wht);win(52,33,196,86);B(40,9,62,0,41.5,194,wht);win(40,42.5,194,62);
+    const cyl=(a,b,h,x,y,z,m,rz=0)=>{const c=new THREE.Mesh(new THREE.CylinderGeometry(a,b,h,14),m);c.position.set(x,y,z);c.rotation.x=rz;sh.add(c);return c};
+    cyl(8.5,9.5,30,0,60,196,buf,.06);cyl(8.6,8.7,7,0,76,197,blk,.06);for(const [z,h] of[[-150,74],[-26,66],[120,74]]){cyl(.7,1.3,h,0,20+h/2+(z==-26?34:0),z,mst);if(z!=-26)for(const s of[-1,1]){const b=cyl(.45,.6,46,s*13,42,z+8,mst);b.rotation.z=s*-.5}}
+    B(5,1,122,0,27,-118,mst);B(5,1,150,0,27,78,mst);for(let z=-176;z<150;z+=12)if(z<-56||z>0)for(const s of[-2,2])B(.5,8,.5,s,23,z,mst);
+    for(const x of[-9,-6.5,7,9.5])B(1.1,1.1,300,x,21.6,-2,pip);for(let i=0;i<9;i++){const z=-176+i*38;if(z>-62&&z<2)continue;for(const s of[-1,1]){cyl(3.2,3.2,3.4,s*19,21.2,z,pip);cyl(1.5,1.5,5,s*25,21.5,z+14,red)}B(62,.9,.9,0,21.4,z+20,pip)}
+    for(const [x,z,y] of[[27,-28,43],[-27,-28,43],[24,176,50],[-24,176,50],[24,214,50],[-24,214,50]]){const b=new THREE.Mesh(new THREE.SphereGeometry(1,10,8),wht);b.scale.set(3,2.6,11);b.position.set(x,y,z);sh.add(b)}
+    const rl=[];for(let i=0;i<60;i++){const a=-.75+i/60*1.3,b=-.75+(i+1)/60*1.3;for(const s of[-1,1]){for(const h of[1.8,3.6])rl.push(s*hb(a),dy(a)+h,a*261,s*hb(b),dy(b)+h,b*261);rl.push(s*hb(a),dy(a),a*261,s*hb(a),dy(a)+3.6,a*261)}}const rg=new THREE.BufferGeometry();rg.setAttribute('position',new THREE.BufferAttribute(new Float32Array(rl),3));sh.add(new THREE.LineSegments(rg,new THREE.LineBasicMaterial({color:0xd8d4c2})))}
+  /* 航跡と煙 */
+  const fc=document.createElement('canvas');fc.width=128;fc.height=512;{const g=fc.getContext('2d');for(let i=0;i<2600;i++){const v=rd(),w=.16+.8*v,e=rd()<.62?(rd()<.5?-1:1)*(w*(.86+rd()*.14)):(rd()*2-1)*w*.5,a=(1-v)**1.2*(.16+rd()*.5);g.fillStyle=`rgba(235,243,234,${a})`;g.beginPath();g.ellipse(64+e*62,v*510,1+rd()*3.5,1+rd()*6,0,0,7);g.fill()}}
+  const foam=new THREE.Mesh(new THREE.PlaneGeometry(330,1500),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(fc),transparent:true,depthWrite:false}));foam.rotation.x=-Math.PI/2;scene.add(foam);
+  const NK=46,kp=new Float32Array(NK*3).fill(-999),ka=[],kg=new THREE.BufferGeometry();let ki=0,kt=0;for(let i=0;i<NK;i++)ka.push(0);kg.setAttribute('position',new THREE.BufferAttribute(kp,3));const smoke=new THREE.Points(kg,new THREE.PointsMaterial({size:48,map:new THREE.CanvasTexture(dot),transparent:true,opacity:.2,depthWrite:false,color:0x3d4442}));smoke.frustumCulled=false;scene.add(smoke);
+  const ship=(dt,now)=>{sh.visible=foam.visible=smoke.visible=st.ship;if(!st.ship){snd.ship(0);return}
+    sZ-=SV*dt;if(st.view=='tcam'&&(sZ<-1900||sZ>2600)){sZ=1500;horn=0}else if(sZ<-6500){sZ=6000;horn=0}
+    const w=Math.min(1.6,st.wind/42);sh.position.set(SX,Math.sin(now*.7)*1.1*w,sZ);sh.rotation.set(Math.sin(now*.55)*.006*w,0,Math.sin(now*.43+1)*.014*w);foam.position.set(SX,1.6,sZ-255+750);
+    const d=cam.position.distanceTo(sh.position);snd.ship(Math.min(.8,260/(d+260)));if(!horn&&sZ<1050&&sZ>0&&dt){horn=1;snd.horn(...ear(SX,sZ))}
+    if((kt+=dt)>.28){kt=0;const k=ki++%NK*3;kp[k]=SX;kp[k+1]=80;kp[k+2]=sZ+197}for(let i=0;i<NK*3;i+=3){kp[i]+=Math.sin(i+now*.3)*2*dt;kp[i+1]+=8*dt;kp[i+2]-=(SV*.7+st.wind*.25)*dt}kg.attributes.position.needsUpdate=true};
+  const onShip=f=>st.ship&&!f.hit&&!f.bump&&Math.abs(f.a.x+25-SX)<56&&Math.abs(f.a.z-sZ)<255;
+  const bandM=[-1,1].map(()=>box(16,9,7,0,0,0,M(0xe0502a)));
+  /* 風の筋・しぶき・車 */
+  const NW=170,wp=new Float32Array(NW*6),wg=new THREE.BufferGeometry(),ws=[];wg.setAttribute('position',new THREE.BufferAttribute(wp,3));for(let i=0;i<NW;i++)ws.push([(rd()-.5)*3400,110+rd()*190,(rd()-.5)*1800,.7+rd()*.6]);
+  const wind=new THREE.LineSegments(wg,new THREE.LineBasicMaterial({color:0xf6f7ec,transparent:true,opacity:.3,depthWrite:false}));wind.frustumCulled=false;scene.add(wind);
+  const NS=1800,sp=new Float32Array(NS*3).fill(-999),sv=new Float32Array(NS*3),sg2=new THREE.BufferGeometry();let si=0;sg2.setAttribute('position',new THREE.BufferAttribute(sp,3));
+  const spl=new THREE.Points(sg2,new THREE.PointsMaterial({size:17,map:new THREE.CanvasTexture(dot),transparent:true,opacity:.8,depthWrite:false,color:0xf3f6ee}));spl.frustumCulled=false;scene.add(spl);
+  const splash=x=>{for(let i=0;i<42;i++){const k=si++%NS*3;sp.set([x+(rd()-.5)*50,2,(rd()-.5)*44],k);sv.set([(rd()-.5)*26,35+rd()*62,(rd()-.5)*34],k)}};
+  const ev3=new THREE.Vector3(),ear=(x,z)=>{ev3.set(x,100,z||0);const d=cam.position.distanceTo(ev3);ev3.project(cam);return[ev3.z>1?0:ev3.x*.7,Math.min(1,.28+420/(d+260))]};
+  /* カルマン渦: 100ftごとの断面で交互に放出し、風下(-z)へ流す。間隔は U_c/f で決まる */
+  const VM=1100,VS=[];for(let x=-1300;x<=1300;x+=100)VS.push(50+x/50);let vs3=[],vph=0,vsg=1;const lq=new Float32Array(101);
+  const sc=document.createElement('canvas');sc.width=sc.height=128;{const g=sc.getContext('2d');g.strokeStyle='#fff';g.lineCap='round';for(const o of[0,Math.PI]){for(let a=0;a<8.6;a+=.12){g.lineWidth=3+a*.75;g.globalAlpha=Math.min(1,(9.4-a)/2.5);const P=a=>[64+Math.cos(a+o)*a*6,64+Math.sin(a+o)*a*6];g.beginPath();g.moveTo(...P(a));g.lineTo(...P(a+.14));g.stroke()}}}
+  const pg=new THREE.PlaneGeometry(2,2);pg.rotateY(Math.PI/2);const tb=new THREE.CylinderGeometry(1,1,100,10,1,true);tb.rotateZ(Math.PI/2);
+  const inst=(g,m)=>{const i=new THREE.InstancedMesh(g,m,VM);i.frustumCulled=false;i.count=0;i.setColorAt(0,col);scene.add(i);return i};
+  const vtube=inst(tb,new THREE.MeshBasicMaterial({transparent:true,opacity:.13,depthWrite:false,side:2})),vsp=inst(pg,new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(sc),transparent:true,opacity:.95,depthWrite:false,side:2}));vsp.renderOrder=2;vtube.renderOrder=1;
+  const VC=[new THREE.Color(0xffd35c),new THREE.Color(0xffffff),new THREE.Color(0xff5a30)];
+  const shed=(i,s,big)=>{if(!S.on[i]&&!S.on[i-1])return;const f=nodeF(i),y=f.y-19.5*Math.sin(f.t)+s*(S.truss?3:4.5),z=-20*Math.cos(f.t)-4;vs3.push({x:X(i),y:y+s*(big?6:2),z,s,b:big,a:0,w:Math.random()*.5})};
+  const vstep=dt=>{const U=st.wind*1.4667;if(!dt)return;if(U>7){const D=S.truss?3:8;vph+=dt*2*.11*U/D;while(vph>1){vph--;vsg=-vsg;for(const i of VS)shed(i,vsg,0)}
+      if(!S.truss)for(const i of VS){const w=S.q[i];if(lq[i]*w<0&&Math.abs(S.t[i])>.14)shed(i,S.t[i]>0?-1:1,1);lq[i]=w}}
+    const L=S.truss?170:430;for(const v of vs3){const k=U*dt;v.z-=k*(v.b?.62:.78);v.a+=k;v.w+=v.s*dt*U*(v.b?.045:.1)}vs3=vs3.filter(v=>v.a<L*(v.b?1.5:1.25));if(vs3.length>VM)vs3.splice(0,vs3.length-VM)};
+  fillV=()=>{vs3=[];for(let i=0;i<140;i++)vstep(.07)};
+  const vdraw=()=>{vtube.visible=vsp.visible=st.vort;if(!st.vort)return;const L=(S.truss?170:430)*1.25;vs3.forEach((v,i)=>{const e=v.a/(v.b?L*1.2:L),g=Math.min(1,v.a/14+.25)*Math.min(1,(1-e)*4)*Math.max(0,Math.min(1,(Math.hypot(v.x-cam.position.x,v.y-cam.position.y,v.z-cam.position.z)-70)/130)),R=Math.max(.01,(v.b?17+17*e:(S.truss?3.5:8)+7*e)*g);
+      o.position.set(v.x,v.y,v.z);o.rotation.set(-v.w,0,0);o.scale.set(1,R,R*v.s);o.updateMatrix();vsp.setMatrixAt(i,o.matrix);const c=VC[v.b?2:v.s>0?0:1];vsp.setColorAt(i,c);
+      o.scale.set(1,R*.62,R*.62);o.updateMatrix();vtube.setMatrixAt(i,o.matrix);vtube.setColorAt(i,c)});
+    for(const m of[vsp,vtube]){m.count=vs3.length;m.instanceMatrix.needsUpdate=true;m.instanceColor.needsUpdate=true}};
+  const car=new THREE.Group(),cm=M(0x23292a);box(15,3.4,6,0,2.6,0,cm,car);box(8,3,5.4,-1,5.6,0,cm,car);scene.add(car);
+  let fall=[],lean=0;resetFx=()=>{fall=[];vs3=[];if(st.vort)fillV();S.drops.length=0;lean=0;sp.fill(-999);dirty=true};
+  const CP=60,nodeF=i=>({i,x:X(i),y:BY(X(i))+S.h[i]*st.mag,t:S.t[i]*Math.min(st.mag,S.big>.3?1.35:st.mag),z:0});
+  const mid=(i)=>{const a=nodeF(i),b=nodeF(i+1),c=(f)=>{const p=i>0&&S.on[i-1]?f[i-1]:f[i],q=i<99&&S.on[i+1]?f[i+2]:f[i+1];return(-p+9*f[i]+9*f[i+1]-q)/16};
+    const ch=c(S.h),ct=c(S.t);return{i:i+.5,x:(a.x+b.x)/2,y:BY((a.x+b.x)/2)+ch*st.mag,t:(a.t+b.t)/2+(ct-(S.t[i]+S.t[i+1])/2),z:0}};
+  draw3=(dt,now)=>{if(st.stress!='off')stressCalc(dt);
+    sky.material.uniforms.t.value=sea.material.uniforms.t.value=now;sea.material.uniforms.w.value=Math.min(1.5,st.wind/42);
+    while(S.drops.length){const d=S.drops.shift();snd.crash(...ear(X(d.p),0));const a=nodeF(d.p),b=nodeF(d.p+1);a.i=b.i=-1;fall.push({p:d.p,a,b,va:d.v[0]*.5,vb:d.v[1]*.5,qa:d.q[0]*.7,qb:d.q[1]*.7,dx:(rd()-.5)*5,hit:0,wx:(rd()-.5)*24,wq:(rd()-.5)*.5})}
+    for(const f of fall){if(onShip(f)&&(f.a.y+f.b.y)/2<30){f.bump=1;f.va=f.vb=16;f.dx=(f.a.x+25<SX?-1:1)*42;f.wq*=2;snd.crash(...ear(SX,0))}const wet=(f.a.y+f.b.y)/2<4;if(wet&&!f.hit){f.hit=1;splash(f.a.x+25);snd.splash(...ear(f.a.x,f.a.z))}
+      for(const [e,v,q,s] of[[f.a,'va','qa',-1],[f.b,'vb','qb',1]]){f[v]-=32.2*dt;if(wet)f[v]=Math.max(f[v],-28);e.y+=(f[v]+s*f.wx)*dt;e.t+=(f[q]+f.wq)*dt;e.x+=f.dx*dt;e.z-=st.wind*.12*dt}}
+    fall=fall.filter(f=>f.a.y>-90||f.p==CP);
+    qi=0;const tr=S.truss;for(let i=0;i<100;i++)if(S.on[i]){const a=nodeF(i),m=mid(i),b=nodeF(i+1);seg(a,m,tr,0);seg(m,b,tr,1)}
+    for(const f of fall){const m={};for(const k of['x','y','t','z'])m[k]=(f.a[k]+f.b[k])/2;seg(f.a,m,tr,0);seg(m,f.b,tr,1)}
+    dg.setDrawRange(0,qi*6);dg.attributes.position.needsUpdate=dg.attributes.color.needsUpdate=true;dg.computeVertexNormals();
+    const loss=Math.min(1,S.broke/40);lean+=(loss*11-lean)*Math.min(1,dt*.6);tw.forEach((g,i)=>g.rotation.z=(i?-1:1)*lean/384);
+    const cy=[];for(const c of[0,1]){const sg=c?-1:1,p=cg[c].attributes.position.array;cy[c]=[];for(let i=0;i<101;i++){const x=X(i),a=Math.abs(x),top=a<1400?a/1400:1-(a-1400)/1100,y=cabY0(x)+S.h[i]*st.mag+sg*19.5*Math.sin(S.t[i]),z=sg*(19.5+2*Math.max(0,top)),xx=x+Math.sign(x)*lean*top;cy[c][i]=[xx,y,z];
+        for(let k=0;k<K;k++){const q=(i*K+k)*3,n=cg[c].attributes.normal.array;p[q]=xx;p[q+1]=y+n[q+1]*1.9;p[q+2]=z+n[q+2]*1.9}}cg[c].attributes.position.needsUpdate=true}
+    let u=0;for(const c of[0,1])for(let i=0;i<101;i++){const w=cy[c][i],L=S.on[i-1]||S.on[i],f=nodeF(i),sg=c?-1:1,bx=i==22||i==78||!i||i==100;const cut=!L||(S.cut[i]==c+1&&L);
+        const ey=f.y+sg*19.5*Math.sin(f.t)+4*Math.cos(f.t),ez=sg*19.5*Math.cos(f.t)-4*Math.sin(f.t);const l=Math.min(60,(cabY0(X(i))-BY(X(i)))*.6),sw=Math.sin(now*1.7+i)*.12-.12;
+        hp.set(bx?[0,-99,0,0,-99,0]:cut?[...w,w[0]+sw*l*.4,w[1]-l,w[2]+sw*l]:[...w,f.x,ey,ez],u);u+=6}hg.attributes.position.needsUpdate=true;stressDraw(cy);
+    bandM.forEach((b,i)=>{const c=cy[i][50];b.position.set(c[0]+(S.band||i==0?0:Math.sin(S.t[36]-S.t[64])*9+14),c[1],c[2])});
+    const F=S.on[CP]?mid(CP):(()=>{const f=fall.find(f=>f.p==CP);return f&&{x:(f.a.x+f.b.x)/2,y:(f.a.y+f.b.y)/2,t:(f.a.t+f.b.t)/2,z:f.a.z}})();car.visible=!!F&&F.y>-20;if(F){car.position.set(F.x,F.y-6*Math.sin(F.t),F.z-6*Math.cos(F.t));car.rotation.x=-F.t}
+    const vv=st.wind*1.4667*3;ws.forEach((w,i)=>{w[2]-=vv*w[3]*dt;if(w[2]<-900){w[2]=900;w[0]=(rd()-.5)*3400}wp.set([w[0],w[1],w[2],w[0],w[1],w[2]+vv*.45],i*6)});wind.material.opacity=Math.min(.34,st.wind/130);wg.attributes.position.needsUpdate=true;
+    for(let i=0;i<NS*3;i+=3)if(sp[i+1]>-900){sv[i+1]-=32*dt;sp[i]+=sv[i]*dt;sp[i+1]+=sv[i+1]*dt;sp[i+2]+=(sv[i+2]-st.wind*.3)*dt;if(sp[i+1]<0)sp[i+1]=-999}sg2.attributes.position.needsUpdate=true;
+    if(st.vort)vstep(dt);vdraw();const hd=st.pause?0:rdt;ship(hd,now);if(st.view=='hcam')heli(hd);place();if(st.view!='hcam')heli(hd);R.render(scene,cam)};
+  /* カメラ: 横ドラッグで回転、縦ドラッグ(マウス)で仰角 */
+  const V={all:{c:[260,200,0],r:1950,a:.98,e:.15,f:46},road:{c:[0,195,0],r:1120,a:1.5708,e:.04,f:40},side:{c:[0,200,0],r:3300,a:0,e:.012,f:34},near:{c:[640,195,0],r:430,a:.95,e:.2,f:50},wake:{c:[560,180,-105],r:330,a:1.83,e:.13,f:52},heli:{c:[0,300,0],r:300,a:.5,e:.14,f:48}};
+  let C={},G=null,lk={y:0,p:0,f:46},wasP=false;const foc=new THREE.Vector3(0,190,0),isP=()=>st.view=='hcam'||st.view=='tcam';setView=k=>{if(k=='hcam'||k=='tcam'){lk={y:0,p:0,f:k=='hcam'?44:58};foc.set(0,190,0);wasP=true;if(k=='tcam'&&(sZ<150||sZ>1900))callS();dirty=true;return}G={...V[k],c:[...V[k].c]};const cut=wasP;wasP=false;if(C.r==null||calm||cut)C={...G,c:[...G.c]};dirty=true};
+  zoom=z=>{if(isP()){lk.f=Math.max(10,Math.min(80,lk.f*z));dirty=true;return}G.r=Math.min(6500,Math.max(130,G.r*z));dirty=true};
+  const pv=new THREE.Vector3(),pd2=new THREE.Vector3();
+  function pov(){const W=$('gl').clientWidth,H=$('gl').clientHeight,as=W/H,e=performance.now()/1000,air=st.view=='hcam';
+    if(air){const L=fall.filter(f=>f.a.y>0);let x=0,y=190;if(L.length){x=L.reduce((a,f)=>a+f.a.x,0)/L.length*.75;y=150}foc.x+=(x-foc.x)*.02;foc.y+=(y-foc.y)*.02;cam.position.copy(hc.position)}
+    else{sh.updateMatrixWorld();pv.set(27,60,-36).applyMatrix4(sh.matrixWorld);cam.position.copy(pv);foc.set(70,188,0)}
+    pd2.copy(foc).sub(cam.position);let a=Math.atan2(pd2.x,-pd2.z)+lk.y,b=Math.atan2(pd2.y,Math.hypot(pd2.x,pd2.z))+lk.p;const j=calm||st.pause?0:air?.0032:.0012;a+=j*(Math.sin(e*2.3)+.6*Math.sin(e*5.1));b+=j*(Math.sin(e*2.9+1)+.5*Math.sin(e*6.3));b=Math.max(-1.3,Math.min(1.3,b));
+    cam.fov=Math.min(88,lk.f*Math.max(1,Math.min(1.5,1.25/as)));cam.aspect=as;cam.updateProjectionMatrix();cam.up.set(0,1,0);pd2.set(Math.sin(a)*Math.cos(b),Math.sin(b),-Math.cos(a)*Math.cos(b)).add(cam.position);cam.lookAt(pd2);if(j)cam.rotateZ((air?.018:.01)*Math.sin(e*.5))}
+  function place(){if(isP())return pov();if(st.view=='heli'&&hc.visible)G.c=hc.position.toArray();const W=$('gl').clientWidth,H=$('gl').clientHeight,as=W/H;for(const k of['r','a','e','f'])C[k]+=(G[k]-C[k])*.12;for(let i=0;i<3;i++)C.c[i]+=(G.c[i]-C.c[i])*.12;
+    const wide=st.view=='road'?1:Math.max(1,1.65/as)**.85;const r=Math.min(C.r*wide,9000);cam.fov=C.f*(st.view=='road'?Math.max(1,Math.min(1.5,1.2/as)):1);cam.aspect=as;cam.updateProjectionMatrix();
+    cam.position.set(C.c[0]+r*Math.sin(C.a)*Math.cos(C.e),Math.max(9,C.c[1]+r*Math.sin(C.e)),C.c[2]+r*Math.cos(C.a)*Math.cos(C.e));cam.lookAt(...C.c)}
+  const size=()=>{const w=$('stage').clientWidth,h=$('stage').clientHeight;R.setPixelRatio(Math.min(devicePixelRatio,1.75));R.setSize(w,h,false);dirty=true};const ro=new ResizeObserver(size);ro.observe($('stage'));
+  const P=new Map();let pd=0;$('gl').onpointerdown=e=>{P.set(e.pointerId,[e.clientX,e.clientY]);$('gl').setPointerCapture(e.pointerId);pd=0};
+  $('gl').onpointermove=e=>{const p=P.get(e.pointerId);if(!p)return;const dx=e.clientX-p[0],dy=e.clientY-p[1];P.set(e.pointerId,[e.clientX,e.clientY]);
+    if(P.size>1){const a=[...P.values()],d=Math.hypot(a[0][0]-a[1][0],a[0][1]-a[1][1]);if(pd)zoom(pd/d);pd=d}else if(isP()){const k=lk.f/46*.0022;lk.y-=dx*k;if(e.pointerType=='mouse')lk.p=Math.max(-1,Math.min(1,lk.p+dy*k))}else{G.a-=dx*.005;if(e.pointerType=='mouse')G.e=Math.min(1.45,Math.max(-.12,G.e+dy*.004))}dirty=true};
+  $('gl').onpointerup=$('gl').onpointercancel=e=>{P.delete(e.pointerId);pd=0};
+  $('gl').addEventListener('wheel',e=>{if(e.ctrlKey||e.metaKey){e.preventDefault();zoom(Math.exp(e.deltaY*.004))}},{passive:false});
+  size();$('err').remove()}
+/* ---------- 2Dの図 ---------- */
+const ctx=id=>{const c=$(id),d=Math.min(2,devicePixelRatio||1),w=c.clientWidth,h=c.clientHeight;if(c.width!=Math.round(w*d)){c.width=Math.round(w*d);c.height=Math.round(h*d)}const g=c.getContext('2d');g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,w,h);g.font='13px "Zen Kaku Gothic New",sans-serif';g.lineJoin='round';return[g,w,h]};
+const INK='#f1f4ea',MU='#b4c7bd',LI='#3d5f59',HOT='#ff6b45',HE='#e6d3a0';
+function profile(){const [g,w,h]=ctx('c1'),pad=14,sx=i=>pad+(w-2*pad)*i/100,m=h*.5,s=Math.min(.36,h/520)*10/2.6;
+  g.strokeStyle=LI;g.lineWidth=1;g.beginPath();g.moveTo(pad,m);g.lineTo(w-pad,m);for(const i of[22,78]){g.moveTo(sx(i),16);g.lineTo(sx(i),h-26)}g.stroke();
+  g.fillStyle=MU;g.textAlign='center';g.fillText('西主塔',sx(22),h-9);g.fillText('東主塔',sx(78),h-9);g.fillText('中央',sx(50),h-9);
+  for(let p=0;p<100;p++)if(S.on[p]){const y=(i,k)=>Math.max(4,Math.min(h-28,m-(S.h[i]+k*19.5*Math.sin(S.t[i]))*s));g.fillStyle=HE+'40';g.beginPath();g.moveTo(sx(p),y(p,1));g.lineTo(sx(p+1),y(p+1,1));g.lineTo(sx(p+1),y(p+1,-1));g.lineTo(sx(p),y(p,-1));g.fill();
+    for(const [k,c] of[[-1,HE],[1,HOT]]){g.strokeStyle=c;g.lineWidth=2.2;g.beginPath();g.moveTo(sx(p),y(p,k));g.lineTo(sx(p+1),y(p+1,k));g.stroke()}}
+  g.textAlign='left';g.fillStyle=HOT;g.fillText('南（風上）の端',pad,18);g.fillStyle=HE;g.fillText('北の端',pad+104,18)}
+let vor=[],vt=0,vs=1;
+function section(dt){const [g,w,h]=ctx('c2'),i=64,gone=!S.on[i]&&!S.on[i-1],k=Math.min(w/95,4.4),cx=w*.4,cy=h*.5-(gone?0:Math.max(-12,Math.min(12,S.h[i]))*k*.8),a=gone?0:S.t[i],U=st.wind;
+  if(dt&&U>2&&!gone){vt+=dt*U/42*(S.truss?.5:1);if(vt>.85){vt=0;vs=-vs;vor.push({x:cx-17*k,y:cy+vs*7*k+(vs>0?1:-1)*Math.abs(a)*9*k,s:vs,r:4})}}
+  for(const v of vor){v.x+=dt*U*k*.62;v.r=Math.min(6.5*k*(S.truss?.45:1),v.r+dt*7)}vor=vor.filter(v=>v.x<w+30);
+  g.strokeStyle='#7fa196';g.lineWidth=1.4;const tt=(performance.now()/1000*U*1.6)%26;g.setLineDash([16,10]);g.lineDashOffset=dirtyPause?0:-tt;
+  for(let n=-4;n<=4;n++){if(!n)continue;const y0=h/2+n*h*.105;g.beginPath();for(let x=0;x<=w;x+=6){const d=(x-cx)/(24*k),b=gone?0:Math.exp(-d*d)*Math.sign(n)*Math.max(0,11*k-Math.abs(n)*h*.035)*(S.truss?.35:1);x?g.lineTo(x,y0+b):g.moveTo(x,y0+b)}if(U>2)g.stroke()}g.setLineDash([]);
+  g.lineWidth=2;for(const v of vor){g.strokeStyle=v.s>0?HE:'#cfe3d8';g.globalAlpha=Math.max(0,Math.min(1,(w-v.x)/90));g.beginPath();for(let q=0;q<11;q+=.35){const r=v.r*q/11,x=v.x+Math.cos(q*v.s+v.x*.04*v.s)*r,y=v.y+Math.sin(q*v.s+v.x*.04*v.s)*r;q?g.lineTo(x,y):g.moveTo(x,y)}g.stroke()}g.globalAlpha=1;
+  if(gone){g.fillStyle=INK;g.textAlign='center';g.fillText('この地点の桁は落下しました',w/2,h/2);return}
+  g.save();g.translate(cx,cy);g.rotate(a);g.scale(k,k);g.fillStyle=INK;
+  if(S.truss){g.fillRect(-19.5,-1,39,2);g.strokeStyle=INK;g.lineWidth=1.2;g.strokeRect(-19.5,0,39,14);g.beginPath();g.moveTo(-19.5,14);g.lineTo(0,0);g.lineTo(19.5,14);g.stroke()}
+  else{g.fillRect(-19.5,-1,39,2);g.fillRect(-20.2,-4,1.4,8);g.fillRect(18.8,-4,1.4,8);g.fillRect(-21,-4.4,3,.9);g.fillRect(18,-4.4,3,.9);g.fillRect(-21,3.5,3,.9);g.fillRect(18,3.5,3,.9)}g.restore();
+  const pw=S.q[i];if(Math.abs(a)>.06){g.strokeStyle=HOT;g.lineWidth=4;const R0=26*k,s=pw>0?1:-1;g.beginPath();g.arc(cx,cy,Math.min(R0,h*.44),-.5-.25*s,-.5+.35*s,s<0);g.stroke()}
+  g.fillStyle="#0d2321";g.fillRect(6,h-30,78,26);g.fillStyle=MU;g.textAlign='left';g.fillText(`傾き ${Math.abs(a*57.3).toFixed(0)}度`,12,h-12)}
+function strip(){const [g,w,h]=ctx('c3'),L=46,n=1200,sx=i=>L+(w-L-10)*(i+n-HT.length)/n,pl=(A,y0,amp,sc,c,lab,u)=>{g.strokeStyle=LI;g.lineWidth=1;g.beginPath();for(const k of[-1,0,1]){g.moveTo(L,y0+k*amp);g.lineTo(w-10,y0+k*amp)}g.stroke();g.fillStyle=MU;g.textAlign='right';g.fillText(sc+u,L-5,y0-amp+5);g.fillText('0',L-5,y0+5);
+    g.strokeStyle=c;g.lineWidth=1.8;g.beginPath();A.forEach((v,i)=>{const y=y0-Math.max(-1,Math.min(1,v/sc))*amp;i?g.lineTo(sx(i),y):g.moveTo(sx(i),y)});g.stroke();g.textAlign='left';g.fillStyle=c;g.fillText(lab,L+6,y0-amp-6)};
+  pl(HT,h*.33,h*.2,60,HOT,'ねじれ角','°');pl(HI,h*.8,h*.14,S.broke?15:2,HE,'上下の変位','m')}
+/* ---------- 実行 ---------- */
+let rdt=0,prev=0,tick=0,dirtyPause=calm,pT=0;
+function frame(ms){const dt=Math.min(.05,(ms-prev)/1000||0);prev=ms;rdt=dt;dirtyPause=st.pause;const sd=st.pause?0:dt*st.speed;if(sd){advance(sd);pT+=sd}
+  if(sd||dirty||st.pause){snd.tick(sd);if(R)draw3(sd,pT);dirty=false}
+  if(tick++%2==0){profile();section(sd*2);strip();if(tick%10==1)live()}
+  requestAnimationFrame(frame)}
+try{init3()}catch(e){console.error(e);R=null;const m=$('err');if(m)m.textContent='このブラウザでは3D表示を開始できませんでした。下のグラフと操作は使えます。'}
+setView('all');start(true);
+const hot=self.claude?.hot;hot?.snapshot(()=>({vort:st.vort,stress:st.stress,heli:st.heli,ship:st.ship,vol:st.vol,wind:st.wind,mag:st.mag,speed:st.speed,deck:st.deck,view:st.view=='heli'?'all':st.view}));
+const boot=d=>{if(d?.view){const back=d.wind!=42||d.deck!='plate';Object.assign(st,{wind:+d.wind,mag:+d.mag,speed:+d.speed,deck:d.deck,view:d.view,vort:!!d.vort,stress:d.stress||'off',heli:d.heli!==false,ship:d.ship!==false,vol:+(d.vol??70)});setView(st.view);if(back)start(false);else ui();if(st.vort)fillV()}};
+hot?.ready?hot.ready(boot):boot(hot?.data);
+requestAnimationFrame(frame)}
+
+</script>
+</body></html>
