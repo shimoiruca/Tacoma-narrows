@@ -21,11 +21,13 @@ button:disabled{opacity:.45;cursor:default}:focus-visible{outline:3px solid var(
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style></head><body>
 <style>
-#stage{position:relative;height:clamp(400px,66vh,720px);background:#9fb0a8;overflow:hidden}
+html{scroll-padding-top:calc(var(--pin,320px) + 12px)}
+#dock{position:sticky;top:0;z-index:5;height:clamp(min(400px,86svh),66svh,720px);pointer-events:none}
+#stage{position:relative;height:100%;background:#9fb0a8;overflow:hidden;pointer-events:auto}
 #gl{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:pan-y;cursor:grab}#gl:active{cursor:grabbing}
 .top{position:absolute;inset:0 0 auto;padding:16px clamp(16px,4vw,32px) 44px;background:linear-gradient(#0d2321d9,#0d232100);pointer-events:none}
-h1{font-size:clamp(20px,3vw,32px);line-height:1.25;font-weight:900}
-#views{position:absolute;left:clamp(16px,4vw,32px);right:16px;top:clamp(50px,7vw,68px);display:flex;flex-wrap:wrap;gap:6px;align-items:flex-start}
+h1{font-size:clamp(16px,4.2vw,32px);line-height:1.25;font-weight:900;padding-right:76px}
+#ui{position:absolute;left:clamp(16px,4vw,32px);right:16px;top:clamp(52px,7vw,68px);display:flex;flex-direction:column;gap:6px;align-items:flex-start;pointer-events:none}#ui>*{pointer-events:auto;max-width:100%}#views{display:flex;flex-wrap:wrap;gap:6px;align-items:flex-start}
 @media(max-width:560px){#views button{padding:4px 9px}#zoom button{width:40px!important;padding:0!important}#sl{width:250px;padding:5px 10px}#vl:has(+#sl:not([hidden])){display:none}}
 #views button{background:#0d2321d0;font-size:14px;padding:4px 12px}#views button[aria-pressed=true]{background:var(--ink)}
 #zoom{display:flex;gap:6px}#live{flex:none;align-self:center;font-size:14px;font-weight:700;background:#c8321a;color:#fff;border-radius:4px;padding:2px 10px}#live[hidden]{display:none}#zoom button{width:44px;padding:0;font-size:20px}
@@ -34,12 +36,18 @@ h1{font-size:clamp(20px,3vw,32px);line-height:1.25;font-weight:900}
 #stat{font-size:15px;color:var(--ink);text-align:right;line-height:1.4}#stat b{font-size:28px;font-weight:600;color:var(--hot)}
 #err{position:absolute;inset:40% 16px auto;text-align:center;color:#14302d;font-weight:700}
 #fx{display:flex;gap:6px;flex-wrap:wrap}#fx button{background:#0d2321d0;font-size:14px;padding:4px 12px}#fx button[aria-pressed=true]{background:var(--hemp);color:#1b2c24;border-color:var(--hemp)}
-#vl{flex:1 0 100%;font-size:14px;line-height:1.5;background:#0d2321d0;border-radius:4px;padding:6px 12px;max-width:max-content}#vl[hidden],#sl[hidden]{display:none}#sl{background:#0d2321e0;border-radius:4px;padding:8px 12px;width:min(340px,100%);font-size:13px;line-height:1.4}#sl .bar{height:12px;margin:5px 0 3px;background:linear-gradient(90deg,#1c3fd0,#19b5e6 25%,#35c759 50%,#ffe135 72%,#e8231c 95%)}#sl .tk{display:flex;justify-content:space-between}#sl b{color:#fff}#vl i{font-style:normal;font-weight:700}
+#leg{display:grid;gap:6px;justify-items:start}#vl{font-size:14px;line-height:1.5;background:#0d2321d0;border-radius:4px;padding:6px 12px;max-width:max-content}#vl[hidden],#sl[hidden]{display:none}#sl{background:#0d2321e0;border-radius:4px;padding:8px 12px;width:min(340px,100%);font-size:13px;line-height:1.4}#sl .bar{height:12px;margin:5px 0 3px;background:linear-gradient(90deg,#1c3fd0,#19b5e6 25%,#35c759 50%,#ffe135 72%,#e8231c 95%)}#sl .tk{display:flex;justify-content:space-between}#sl b{color:#fff}#vl i{font-style:normal;font-weight:700}
+#hide{position:absolute;z-index:1;right:clamp(12px,4vw,32px);top:6px;background:#0d2321d0;font-size:14px;padding:4px 12px}
+.bare #views{display:none}.bare #hide{opacity:.6}.bare #hide:hover,.bare #hide:focus-visible{opacity:1}
+.mini{box-shadow:0 4px 14px #0008}.mini .top{display:none}.mini #ui{top:6px;right:88px}.mini #hide{right:10px}
+.mini #views{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;overscroll-behavior-x:contain}.mini #views::-webkit-scrollbar{display:none}.mini #views button{white-space:nowrap;flex:none}.mini #zoom,.mini #fx{flex:none;flex-wrap:nowrap}
+.mini #vl{display:none}.mini #sl{width:240px;padding:4px 10px}.mini #sl .tk+.tk{display:none}
+.mini .cap{padding-top:30px;padding-bottom:8px;flex-wrap:nowrap;align-items:center;gap:12px}.mini #live{display:none}.mini #clock{font-size:30px}.mini #msg{font-size:14px;flex-basis:0}.mini #stat{font-size:13px;flex:none}.mini #stat b{font-size:20px}
 </style>
-<div id="stage"><p id="err">3D表示を読み込んでいます</p><canvas id="gl" aria-label="タコマナロウズ橋の3Dモデル。ドラッグで視点を回転"></canvas>
+<div id="dock"><div id="stage"><p id="err">3D表示を読み込んでいます</p><canvas id="gl" aria-label="タコマナロウズ橋の3Dモデル。ドラッグで視点を回転"></canvas>
 <div class="top"><h1>タコマ橋 崩壊シミュレーション</h1></div>
-<div id="views" role="group" aria-label="視点"></div>
-<div class="cap"><span id="live" hidden></span><div id="clock" class="n">9:30</div><p id="msg" aria-live="polite"></p><div id="stat" class="n"></div></div></div>
+<button id="hide" aria-keyshortcuts="H"></button><div id="ui"><div id="views" role="group" aria-label="視点"></div><div id="leg"></div></div>
+<div class="cap"><span id="live" hidden></span><div id="clock" class="n">9:30</div><p id="msg" aria-live="polite"></p><div id="stat" class="n"></div></div></div></div>
 
 <style>
 #ctl{background:var(--deep);padding-block:18px 24px;display:grid;gap:16px 36px;grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -56,7 +64,7 @@ input[type=range]{width:100%;height:44px;margin:0;accent-color:var(--hot);displa
 <div class="f"><label for="mag">揺れの見た目の倍率 <output id="magO" class="n" for="mag"></output></label><input type="range" id="mag" min="1" max="4" step="0.5" value="1"><small>1倍が実寸です。初めの上下の波は小さいので、上げると見やすくなります。</small></div>
 <div class="f"><div class="lab">中央のケーブルバンド</div><div class="row" id="bands" role="group" aria-label="中央のケーブルバンド"></div><small>主索と桁を中央で固定する金具。滑ると東西が逆向きにねじれる動きを止められません。</small></div>
 <div class="f"><div class="lab">桁の形</div><div class="row" id="decks" role="group" aria-label="桁の形"></div><small>切り替えると橋は元に戻ります。トラスは剛性と風通しを上げた比較用の桁です。</small></div>
-<div class="f"><label for="vol">音量 <output id="volO" class="n" for="vol"></output></label><input type="range" id="vol" min="0" max="100" step="5" value="70"><small>画面の「音を出す」で鳴ります。風、吊材のうなり、鋼のきしみ、破断、着水の音です。</small></div>
+<div class="f"><label for="vol">音量 <output id="volO" class="n" for="vol"></output></label><input type="range" id="vol" min="0" max="100" step="5" value="70"><small>画面の「音を出す」で鳴ります。画面のボタンは右上の「隠す」かHキーで消せます。風、吊材のうなり、鋼のきしみ、破断、着水の音です。</small></div>
 <div class="f"><div class="lab">カルマン渦</div><div class="row" id="vtx" role="group" aria-label="カルマン渦"></div><small>桁の上下の縁から交互にはがれ、風下へ流れる渦の列。大きさは見やすいように少し強調しています。</small></div>
 <div class="f"><div class="lab">応力の表示</div><div class="row" id="str" role="group" aria-label="応力の表示"></div><small>有限要素法の結果図のように、桁・吊材・主索にかかる力を色で示します。「最大」は直近の山を残します。</small></div>
 <div class="f"><div class="lab">ヘリコプター</div><div class="row" id="hel" role="group" aria-label="ヘリコプター"></div><small>およそ1分半ごとに橋を周回します。当日の史実にはない演出です。「ヘリ目線」では橋の中央を中継し続けます。</small></div>
@@ -264,11 +272,11 @@ btns('bands',[['on','効いている'],['off','滑った']],0,k=>{if(k=='off')S.
 btns('decks',[['plate','1940年の板桁'],['truss','トラス桁']],0,k=>{st.deck=k;start(false,S.band)});
 btns('views',[['all','全景'],['road','路面'],['side','横'],['near','桁の近く'],['hcam','ヘリ目線'],['tcam','タンカー目線']],0,k=>{if(k=='hcam')st.heli=true;if(k=='tcam')st.ship=true;st.view=k;setView(k);ui()});
 $('views').insertAdjacentHTML('beforeend','<div id="zoom"><button aria-label="近づく" data-z=".8">＋</button><button aria-label="離れる" data-z="1.25">−</button></div>');
-$('views').insertAdjacentHTML('beforeend','<div id="fx"><button id="vb">カルマン渦</button><button id="stb">応力</button><button id="sb">音を出す</button></div><p id="vl" hidden></p><div id="sl" hidden><span id="slt"></span><div class="bar"></div><div class="tk n"><span>0</span><span>50</span><span>100</span><span>150</span><span>200 MPa</span></div><div class="tk n"><span>0</span><span>無風時の1倍</span><span>2倍</span></div></div>');
+$('views').insertAdjacentHTML('beforeend','<div id="fx"><button id="vb">カルマン渦</button><button id="stb">応力</button><button id="sb">音を出す</button></div>');$('leg').insertAdjacentHTML('beforeend','<p id="vl" hidden></p><div id="sl" hidden><span id="slt"></span><div class="bar"></div><div class="tk n"><span>0</span><span>50</span><span>100</span><span>150</span><span>200 MPa</span></div><div class="tk n"><span>0</span><span>無風時の1倍</span><span>2倍</span></div></div>');
 const vortex=on=>{st.vort=on;if(on){fillV();st.view='wake';setView('wake')}else if(st.view=='wake'){st.view='all';setView('all')}dirty=true;ui()};
 $('vb').onclick=()=>vortex(!st.vort);btns('vtx',[['on','表示'],['off','隠す']],0,k=>vortex(k=='on'));
 const stress=k=>{st.stress=k;dirty=true;ui()};$('stb').onclick=()=>stress(st.stress=='off'?'now':'off');btns('str',[['off','隠す'],['now','瞬間'],['max','最大']],0,stress);
-btns('hel',[['on','飛ばす'],['off','飛ばさない'],['call','今すぐ呼ぶ'],['chase','追いかける']],0,k=>{if(k=='call'||k=='chase'){st.heli=true;callH();if(k=='chase'){st.view='heli';setView('heli');play(true);$('stage').scrollIntoView({behavior:calm?'auto':'smooth'})}}else{st.heli=k=='on';if(!st.heli&&/^h/.test(st.view)){st.view='all';setView('all')}}dirty=true;ui()});
+btns('hel',[['on','飛ばす'],['off','飛ばさない'],['call','今すぐ呼ぶ'],['chase','追いかける']],0,k=>{if(k=='call'||k=='chase'){st.heli=true;callH();if(k=='chase'){st.view='heli';setView('heli');play(true);scrollTo({top:0,behavior:calm?'auto':'smooth'})}}else{st.heli=k=='on';if(!st.heli&&/^h/.test(st.view)){st.view='all';setView('all')}}dirty=true;ui()});
 btns('shp',[['on','通す'],['off','通さない'],['call','橋の手前に呼ぶ']],0,k=>{if(k=='call'){st.ship=true;callS()}else{st.ship=k=='on';if(!st.ship&&st.view=='tcam'){st.view='all';setView('all')}}dirty=true;ui()});
 $('sb').onclick=()=>{snd.toggle();ui()};$('vol').oninput=e=>{st.vol=+e.target.value;snd.vol();ui()};
 $('zoom').onclick=e=>{const z=+e.target.dataset.z;if(z)zoom(z)};
@@ -278,7 +286,13 @@ $('pause').onclick=()=>play(st.pause);
 $('replay').onclick=()=>{st.wind=42;st.deck='plate';start(true);play(true)};
 $('reset').onclick=()=>start(false);
 const T={band:[42,'plate',true],weak:[30,'plate',false],truss:[42,'truss',false],gale:[60,'plate',true]};
-$('try').onclick=e=>{const t=T[e.target.dataset.t];if(!t)return;st.wind=t[0];st.deck=t[1];start(false,t[2]);play(true);$('stage').scrollIntoView({behavior:calm?'auto':'smooth'})};
+$('try').onclick=e=>{const t=T[e.target.dataset.t];if(!t)return;st.wind=t[0];st.deck=t[1];start(false,t[2]);play(true);scrollTo({top:0,behavior:calm?'auto':'smooth'})};
+/* ---------- 上部への固定とボタンの表示切替 ---------- */
+const fit=()=>{const H=$('dock').clientHeight,m=Math.min(H,Math.max(150,Math.min(420,innerHeight*.42))),h=Math.max(m,Math.min(H,H-scrollY));$('stage').style.height=h+'px';$('stage').classList.toggle('mini',h<H*.8);document.documentElement.style.setProperty('--pin',m+'px')};
+addEventListener('scroll',fit,{passive:true});addEventListener('resize',fit);fit();
+const bare=v=>{st.bare=v;$('stage').classList.toggle('bare',v);$('hide').textContent=v?'表示':'隠す';$('hide').setAttribute('aria-label',v?'画面上のボタンを表示':'画面上のボタンを隠す');$('hide').title=(v?'ボタンを表示':'ボタンを隠す')+'（Hキー）'};bare(false);
+$('hide').onclick=()=>bare(!st.bare);
+addEventListener('keydown',e=>{if(e.key.toLowerCase()=='h'&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.repeat&&!e.isComposing&&!/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)||e.code=='KeyH'&&e.target.type=='range'&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.repeat)bare(!st.bare)});
 /* ---------- 3D ---------- */
 let dirty=true,R=null,scene,cam,fillV=()=>{},callH=()=>{},callS=()=>{},setView=()=>{},zoom=()=>{},resetFx=()=>{},draw3=()=>{};
 const BY=x=>{const a=Math.abs(x);return a<1400?192-12*(a/1400)**2:180-10*(a-1400)/1100},TOP=430;
@@ -444,7 +458,7 @@ function init3(){
     const F=S.on[CP]?mid(CP):(()=>{const f=fall.find(f=>f.p==CP);return f&&{x:(f.a.x+f.b.x)/2,y:(f.a.y+f.b.y)/2,t:(f.a.t+f.b.t)/2,z:f.a.z}})();car.visible=!!F&&F.y>-20;if(F){car.position.set(F.x,F.y-6*Math.sin(F.t),F.z-6*Math.cos(F.t));car.rotation.x=-F.t}
     const vv=st.wind*1.4667*3;ws.forEach((w,i)=>{w[2]-=vv*w[3]*dt;if(w[2]<-900){w[2]=900;w[0]=(rd()-.5)*3400}wp.set([w[0],w[1],w[2],w[0],w[1],w[2]+vv*.45],i*6)});wind.material.opacity=Math.min(.34,st.wind/130);wg.attributes.position.needsUpdate=true;
     for(let i=0;i<NS*3;i+=3)if(sp[i+1]>-900){sv[i+1]-=32*dt;sp[i]+=sv[i]*dt;sp[i+1]+=sv[i+1]*dt;sp[i+2]+=(sv[i+2]-st.wind*.3)*dt;if(sp[i+1]<0)sp[i+1]=-999}sg2.attributes.position.needsUpdate=true;
-    if(st.vort)vstep(dt);vdraw();const hd=st.pause?0:rdt;ship(hd,now);if(st.view=='hcam')heli(hd);place();if(st.view!='hcam')heli(hd);R.render(scene,cam)};
+    if(st.vort)vstep(dt);vdraw();const hd=st.pause?0:rdt;ship(hd,now);if(st.view=='hcam')heli(hd);place();if(st.view!='hcam')heli(hd);if(rs)size();R.render(scene,cam)};
   /* カメラ: 横ドラッグで回転、縦ドラッグ(マウス)で仰角 */
   const V={all:{c:[260,200,0],r:1950,a:.98,e:.15,f:46},road:{c:[0,195,0],r:1120,a:1.5708,e:.04,f:40},side:{c:[0,200,0],r:3300,a:0,e:.012,f:34},near:{c:[640,195,0],r:430,a:.95,e:.2,f:50},wake:{c:[560,180,-105],r:330,a:1.83,e:.13,f:52},heli:{c:[0,300,0],r:300,a:.5,e:.14,f:48}};
   let C={},G=null,lk={y:0,p:0,f:46},wasP=false;const foc=new THREE.Vector3(0,190,0),isP=()=>st.view=='hcam'||st.view=='tcam';setView=k=>{if(k=='hcam'||k=='tcam'){lk={y:0,p:0,f:k=='hcam'?44:58};foc.set(0,190,0);wasP=true;if(k=='tcam'&&(sZ<150||sZ>1900))callS();dirty=true;return}G={...V[k],c:[...V[k].c]};const cut=wasP;wasP=false;if(C.r==null||calm||cut)C={...G,c:[...G.c]};dirty=true};
@@ -458,7 +472,7 @@ function init3(){
   function place(){if(isP())return pov();if(st.view=='heli'&&hc.visible)G.c=hc.position.toArray();const W=$('gl').clientWidth,H=$('gl').clientHeight,as=W/H;for(const k of['r','a','e','f'])C[k]+=(G[k]-C[k])*.12;for(let i=0;i<3;i++)C.c[i]+=(G.c[i]-C.c[i])*.12;
     const wide=st.view=='road'?1:Math.max(1,1.65/as)**.85;const r=Math.min(C.r*wide,9000);cam.fov=C.f*(st.view=='road'?Math.max(1,Math.min(1.5,1.2/as)):1);cam.aspect=as;cam.updateProjectionMatrix();
     cam.position.set(C.c[0]+r*Math.sin(C.a)*Math.cos(C.e),Math.max(9,C.c[1]+r*Math.sin(C.e)),C.c[2]+r*Math.cos(C.a)*Math.cos(C.e));cam.lookAt(...C.c)}
-  const size=()=>{const w=$('stage').clientWidth,h=$('stage').clientHeight;R.setPixelRatio(Math.min(devicePixelRatio,1.75));R.setSize(w,h,false);dirty=true};const ro=new ResizeObserver(size);ro.observe($('stage'));
+  let rs=true;const size=()=>{rs=false;const w=$('stage').clientWidth,h=$('stage').clientHeight;R.setPixelRatio(Math.min(devicePixelRatio,1.75));R.setSize(w,h,false);dirty=true};const ro=new ResizeObserver(()=>{rs=true;dirty=true});ro.observe($('stage'));
   const P=new Map();let pd=0;$('gl').onpointerdown=e=>{P.set(e.pointerId,[e.clientX,e.clientY]);$('gl').setPointerCapture(e.pointerId);pd=0};
   $('gl').onpointermove=e=>{const p=P.get(e.pointerId);if(!p)return;const dx=e.clientX-p[0],dy=e.clientY-p[1];P.set(e.pointerId,[e.clientX,e.clientY]);
     if(P.size>1){const a=[...P.values()],d=Math.hypot(a[0][0]-a[1][0],a[0][1]-a[1][1]);if(pd)zoom(pd/d);pd=d}else if(isP()){const k=lk.f/46*.0022;lk.y-=dx*k;if(e.pointerType=='mouse')lk.p=Math.max(-1,Math.min(1,lk.p+dy*k))}else{G.a-=dx*.005;if(e.pointerType=='mouse')G.e=Math.min(1.45,Math.max(-.12,G.e+dy*.004))}dirty=true};
@@ -498,8 +512,8 @@ function frame(ms){const dt=Math.min(.05,(ms-prev)/1000||0);prev=ms;rdt=dt;dirty
   requestAnimationFrame(frame)}
 try{init3()}catch(e){console.error(e);R=null;const m=$('err');if(m)m.textContent='このブラウザでは3D表示を開始できませんでした。下のグラフと操作は使えます。'}
 setView('all');start(true);
-const hot=self.claude?.hot;hot?.snapshot(()=>({vort:st.vort,stress:st.stress,heli:st.heli,ship:st.ship,vol:st.vol,wind:st.wind,mag:st.mag,speed:st.speed,deck:st.deck,view:st.view=='heli'?'all':st.view}));
-const boot=d=>{if(d?.view){const back=d.wind!=42||d.deck!='plate';Object.assign(st,{wind:+d.wind,mag:+d.mag,speed:+d.speed,deck:d.deck,view:d.view,vort:!!d.vort,stress:d.stress||'off',heli:d.heli!==false,ship:d.ship!==false,vol:+(d.vol??70)});setView(st.view);if(back)start(false);else ui();if(st.vort)fillV()}};
+const hot=self.claude?.hot;hot?.snapshot(()=>({bare:st.bare,vort:st.vort,stress:st.stress,heli:st.heli,ship:st.ship,vol:st.vol,wind:st.wind,mag:st.mag,speed:st.speed,deck:st.deck,view:st.view=='heli'?'all':st.view}));
+const boot=d=>{if(d?.view){const back=d.wind!=42||d.deck!='plate';Object.assign(st,{wind:+d.wind,mag:+d.mag,speed:+d.speed,deck:d.deck,view:d.view,vort:!!d.vort,stress:d.stress||'off',heli:d.heli!==false,ship:d.ship!==false,vol:+(d.vol??70)});setView(st.view);bare(!!d.bare);if(back)start(false);else ui();if(st.vort)fillV()}};
 hot?.ready?hot.ready(boot):boot(hot?.data);
 requestAnimationFrame(frame)}
 
